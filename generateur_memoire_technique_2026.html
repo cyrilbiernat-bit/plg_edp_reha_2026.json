@@ -1,0 +1,1741 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Générateur de Mémoire Technique CVC</title>
+<style>
+  :root{
+    --bg:#0e1015; --panel:#161a22; --panel2:#1d222c; --border:#2a3040;
+    --text:#e8eaef; --muted:#8890a0; --accent:#5b9dff; --accent2:#eda93d;
+    --green:#3fbf7f; --red:#e0555a;
+    --shadow:0 8px 24px rgba(0,0,0,.4); --shadowSm:0 2px 8px rgba(0,0,0,.3);
+    --radius:10px;
+  }
+  html[data-theme="light"]{
+    --bg:#f3f4f7; --panel:#ffffff; --panel2:#eef0f4; --border:#dde1e8;
+    --text:#1b1f27; --muted:#697083; --accent:#2f6fe0; --accent2:#c9761e;
+    --green:#1f9d5c; --red:#d1434b;
+    --shadow:0 8px 24px rgba(30,35,50,.08); --shadowSm:0 2px 8px rgba(30,35,50,.06);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:"Inter","Segoe UI",system-ui,Arial,sans-serif;font-size:14px;height:100%;
+    -webkit-font-smoothing:antialiased;}
+  body,.btn,input,select,textarea,.docArticle,.articleCard,.chapGroup,.modalBox,#topbar,#toast{
+    transition:background-color .2s ease,border-color .2s ease,color .2s ease,box-shadow .2s ease;}
+  h1,h2,h3,h4{margin:0 0 6px;font-weight:600;letter-spacing:-.01em;}
+  button{cursor:pointer;font-family:inherit;}
+  input,select,textarea{font-family:inherit;background:var(--panel2);color:var(--text);
+    border:1px solid var(--border);border-radius:7px;padding:7px 9px;}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
+    box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);}
+  ::-webkit-scrollbar{width:9px;height:9px;}
+  ::-webkit-scrollbar-thumb{background:var(--border);border-radius:5px;}
+  ::-webkit-scrollbar-thumb:hover{background:var(--muted);}
+
+  #topbar{display:flex;align-items:center;gap:8px;padding:11px 18px;
+    background:var(--panel);border-bottom:1px solid var(--border);box-shadow:var(--shadowSm);
+    flex-wrap:wrap;position:relative;z-index:5;}
+  #topbar::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;
+    background:linear-gradient(90deg,var(--accent),var(--accent2));opacity:.7;}
+  #topbar h1{font-size:16.5px;font-weight:700;
+    background:linear-gradient(90deg,var(--accent2),var(--accent));
+    -webkit-background-clip:text;background-clip:text;color:transparent;white-space:nowrap;}
+  #topbar .sep{flex:1;}
+  #topbar .grp{display:flex;gap:6px;align-items:center;padding-right:8px;margin-right:2px;
+    border-right:1px solid var(--border);}
+  #topbar .grp:last-of-type{border-right:none;}
+  .btn{background:var(--panel2);border:1px solid var(--border);color:var(--text);
+    border-radius:7px;padding:7px 13px;font-size:13px;font-weight:500;box-shadow:var(--shadowSm);}
+  .btn:hover{border-color:var(--accent);color:var(--accent);transform:translateY(-1px);}
+  .btn:active{transform:translateY(0);}
+  .btn:disabled{opacity:.4;cursor:not-allowed;transform:none;}
+  .btn.primary{background:linear-gradient(135deg,var(--accent),#3b7fe0);border-color:transparent;
+    color:#fff;font-weight:600;}
+  .btn.primary:hover{filter:brightness(1.08);color:#fff;}
+  .btn.ghost{background:transparent;box-shadow:none;}
+  .btn.small{padding:4px 9px;font-size:12px;}
+  .btn.icon{padding:6px 9px;}
+  .btn.danger:hover{border-color:var(--red);color:var(--red);}
+  #btnTheme{white-space:nowrap;}
+  input#projectName{width:200px;}
+
+  #layout{display:grid;grid-template-columns:300px 1fr 320px;gap:0;height:calc(100vh - 51px);}
+  .col{overflow-y:auto;padding:16px;border-right:1px solid var(--border);}
+  #layout .col:last-child{border-right:none;}
+  #colBank{background:var(--panel);}
+  #colDoc{background:var(--bg);}
+  #colAI{background:var(--panel);}
+
+  .section-title{font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;
+    color:var(--muted);margin:16px 0 8px;font-weight:700;display:flex;justify-content:space-between;align-items:center;}
+  .section-title:first-child{margin-top:0;}
+
+  #bankSearch{width:100%;margin-bottom:12px;}
+  .chapGroup{margin-bottom:7px;border:1px solid var(--border);border-radius:9px;overflow:hidden;
+    background:var(--panel2);box-shadow:var(--shadowSm);}
+  .chapHead{padding:9px 11px;cursor:pointer;font-weight:600;color:var(--accent2);
+    display:flex;justify-content:space-between;align-items:center;font-size:12.5px;gap:6px;}
+  .chapHead:hover{background:color-mix(in srgb, var(--accent) 8%, var(--panel2));}
+  .chapHead .chapHeadRight{display:flex;align-items:center;gap:8px;}
+  .chapBody{display:none;padding:4px 8px 8px;}
+  .chapGroup.open .chapBody{display:block;}
+  .chapGroup.open .chevron{transform:rotate(90deg);}
+  .chevron{transition:.15s;display:inline-block;}
+
+  .articleCard{background:var(--bg);border:1px solid var(--border);border-radius:8px;
+    padding:8px 10px;margin:6px 0;font-size:12.5px;position:relative;}
+  .articleCard:hover{border-color:var(--accent);}
+  .articleCard .aTitle{font-weight:600;color:var(--text);margin-bottom:3px;display:flex;justify-content:space-between;gap:6px;}
+  .articleCard .aPreview{color:var(--muted);font-size:11.5px;line-height:1.4;
+    max-height:2.8em;overflow:hidden;}
+  .articleCard .aActions{display:flex;gap:6px;margin-top:7px;}
+  .badge{font-size:10px;font-weight:700;padding:1px 6px;border-radius:20px;white-space:nowrap;}
+  .badge.added{background:color-mix(in srgb, var(--green) 20%, transparent);color:var(--green);}
+
+  .progressWrap{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:9px 11px;margin-bottom:14px;}
+  .progressWrap .pLabel{font-size:11.5px;color:var(--muted);display:flex;justify-content:space-between;margin-bottom:5px;}
+  .progressBar{height:6px;border-radius:4px;background:var(--border);overflow:hidden;}
+  .progressBar > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));}
+  .progressRows{margin-top:8px;display:flex;flex-direction:column;gap:4px;}
+  .progressRow{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);}
+  .progressRow b{color:var(--text);font-weight:600;}
+
+  #docHeader{margin-bottom:16px;}
+  #docTitle{font-size:21px;font-weight:700;color:var(--accent2);}
+  #docSubtitle{color:var(--muted);font-size:13px;margin-top:2px;}
+  #docStats{color:var(--muted);font-size:11.5px;margin-top:4px;}
+  .headerBtnRow{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;}
+
+  #toc{background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:10px 12px;margin-bottom:16px;}
+  #toc summary{cursor:pointer;font-weight:700;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
+  #tocList{margin-top:8px;font-size:12.5px;}
+  #tocList .tocChap{font-weight:700;color:var(--accent2);margin-top:6px;cursor:pointer;}
+  #tocList .tocItem{padding:2px 0 2px 14px;cursor:pointer;color:var(--text);}
+  #tocList .tocItem:hover, #tocList .tocChap:hover{color:var(--accent);}
+
+  .chapterBlock{margin-bottom:24px;}
+  .chapterBlock > .cNum{font-size:16px;font-weight:700;color:var(--accent);
+    border-bottom:1px solid var(--border);padding-bottom:7px;margin-bottom:12px;
+    display:flex;justify-content:space-between;align-items:center;}
+  .docArticle{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
+    padding:14px 16px;margin-bottom:12px;position:relative;box-shadow:var(--shadowSm);}
+  .docArticle.dragOver{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent);}
+  .docArticle.dragging{opacity:.4;}
+  .docArticle .subNum{font-weight:700;color:var(--accent2);font-size:13.5px;margin-bottom:8px;
+    display:flex;justify-content:space-between;align-items:center;gap:8px;}
+  .docArticle .subNum .dragHandle{cursor:grab;color:var(--muted);}
+  .docArticle .body{outline:none;line-height:1.6;font-size:13.5px;white-space:pre-wrap;
+    border-radius:6px;padding:2px 4px;margin:-2px -4px;}
+  .docArticle .body:focus{background:var(--panel2);}
+  .docArticle table{border-collapse:collapse;width:100%;margin-top:6px;font-size:12px;}
+  .docArticle table td,.docArticle table th{border:1px solid var(--border);padding:5px 7px;}
+  .docArticle .aBtns{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;}
+  .emptyDoc{color:var(--muted);text-align:center;margin-top:60px;font-size:13px;line-height:1.8;}
+  .editedTag{font-size:10px;color:var(--muted);font-weight:400;}
+
+  .imgGrid{display:flex;flex-wrap:wrap;gap:10px;margin-top:9px;}
+  .imgGrid.dropHighlight{outline:2px dashed var(--accent);outline-offset:4px;border-radius:8px;}
+  .imgCard{background:var(--bg);border:1px solid var(--border);border-radius:8px;
+    padding:6px;width:200px;}
+  .imgCard img{width:100%;border-radius:5px;display:block;background:#000;}
+  .imgCard input.caption{width:100%;margin-top:5px;font-size:11.5px;padding:4px 6px;}
+  .imgCard .imgBtns{display:flex;justify-content:flex-end;margin-top:4px;}
+  .addImageBtn{font-size:11.5px;margin-top:9px;}
+  .imageOnlyBlock .body{display:none;}
+
+  .varRow{display:flex;gap:6px;margin-bottom:6px;}
+  .varRow input{flex:1;min-width:0;}
+  .varToken{font-family:monospace;background:var(--panel2);padding:1px 5px;border-radius:4px;
+    color:var(--accent2);}
+
+  #aiChapterSel{width:100%;margin-bottom:8px;}
+  #aiNotes{width:100%;height:110px;resize:vertical;margin-bottom:6px;}
+  #aiResult{width:100%;height:170px;resize:vertical;margin-bottom:8px;
+    background:var(--bg);}
+  .aiStatus{font-size:11.5px;color:var(--muted);min-height:16px;margin-bottom:6px;}
+  .hint{font-size:11.5px;color:var(--muted);line-height:1.5;margin-top:4px;}
+  .importTxtRow{display:flex;justify-content:flex-end;margin-bottom:8px;}
+
+  .modalOverlay{position:fixed;inset:0;background:rgba(10,12,16,.55);display:none;
+    align-items:center;justify-content:center;z-index:50;backdrop-filter:blur(2px);}
+  .modalOverlay.show{display:flex;}
+  .modalBox{background:var(--panel);border:1px solid var(--border);border-radius:12px;
+    padding:20px;width:460px;max-width:92vw;box-shadow:var(--shadow);max-height:88vh;overflow-y:auto;}
+  .modalBox.wide{width:620px;}
+  .modalBox h3{color:var(--accent2);margin-bottom:12px;}
+  .modalBox label{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px;}
+  .modalBox input,.modalBox select,.modalBox textarea{width:100%;}
+  .modalBox textarea{height:90px;resize:vertical;}
+  .modalBox .checkRow{display:flex;align-items:center;gap:7px;margin-top:10px;}
+  .modalBox .checkRow input{width:auto;}
+  .modalActions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap;}
+  .chapRow{display:flex;gap:6px;align-items:center;margin-bottom:6px;}
+  .chapRow input{flex:1;}
+  .warnList{background:var(--panel2);border:1px solid var(--border);border-radius:8px;
+    padding:8px 10px;font-size:12px;margin:8px 0;max-height:160px;overflow-y:auto;}
+  .warnList code{color:var(--accent2);}
+
+  #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);
+    background:var(--panel2);border:1px solid var(--border);color:var(--text);
+    padding:10px 18px;border-radius:9px;font-size:13px;opacity:0;pointer-events:none;
+    transition:opacity .25s;z-index:100;box-shadow:var(--shadow);max-width:80vw;text-align:center;}
+  #toast.show{opacity:1;}
+
+  #drawerToggles{display:none;}
+
+  @media (max-width: 1000px){
+    #layout{grid-template-columns:1fr;height:auto;min-height:calc(100vh - 51px);}
+    #layout .col{border-right:none;border-bottom:1px solid var(--border);}
+    #colBank, #colAI{display:none;max-height:60vh;}
+    #colBank.drawerOpen, #colAI.drawerOpen{display:block;}
+    #drawerToggles{display:flex;gap:6px;}
+    input#projectName{width:140px;}
+  }
+
+  @media print{
+    #topbar, #colBank, #colAI, .aBtns, .addImageBtn, .headerBtnRow, #toc, .imgCard .imgBtns{display:none !important;}
+    #layout{display:block;height:auto;}
+    #colDoc{padding:0;overflow:visible;background:#fff;color:#111;}
+    body{background:#fff;}
+    .docArticle{box-shadow:none;border:none;border-bottom:1px solid #ccc;break-inside:avoid;}
+    .chapterBlock{break-before:page;}
+    .chapterBlock:first-child{break-before:auto;}
+  }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <h1>📄 Générateur de Mémoire Technique CVC</h1>
+  <input id="projectName" placeholder="Nom du projet (ex: Lot 05 CVC – Site X)">
+  <div id="drawerToggles">
+    <button class="btn small" id="btnToggleBank">☰ Banque</button>
+    <button class="btn small" id="btnToggleAI">✨ IA</button>
+  </div>
+  <div class="grp">
+    <button class="btn icon" id="btnUndo" title="Annuler (Ctrl+Z)">↶</button>
+    <button class="btn icon" id="btnRedo" title="Rétablir (Ctrl+Y)">↷</button>
+  </div>
+  <div class="grp">
+    <button class="btn small" id="btnNew">Nouveau</button>
+    <button class="btn small" id="btnSave">Enregistrer</button>
+    <button class="btn small" id="btnLoad">Charger…</button>
+  </div>
+  <div class="grp">
+    <button class="btn small" id="btnExportProject" title="Sauvegarder le projet en fichier .json">⬇ Projet (.json)</button>
+    <button class="btn small" id="btnImportProject" title="Charger un projet depuis un fichier .json">⬆ Importer</button>
+    <input type="file" id="importProjectFile" accept="application/json" style="display:none;">
+  </div>
+  <div class="grp">
+    <button class="btn small" id="btnManageChapters">🗂️ Chapitres</button>
+  </div>
+  <div class="sep"></div>
+  <button class="btn small" id="btnPrint" title="Aperçu / imprimer">🖨️ Aperçu</button>
+  <button class="btn" id="btnTheme">🌙 Sombre</button>
+  <button class="btn" id="btnApplyVars">Appliquer les variables</button>
+  <button class="btn primary" id="btnExportWord">Exporter Word</button>
+</div>
+
+<div id="layout">
+  <div class="col" id="colBank">
+    <div class="section-title">Banque d'articles</div>
+    <input id="bankSearch" placeholder="Rechercher (mot-clé)…">
+    <div id="bankList"></div>
+    <button class="btn small" id="btnNewArticle" style="width:100%;margin-top:10px;">+ Ajouter un article à la banque</button>
+  </div>
+
+  <div class="col" id="colDoc">
+    <div id="docHeader">
+      <div id="docTitle">Mémoire en construction</div>
+      <div id="docSubtitle">Ajoutez des articles depuis la banque, ou générez-les avec l'IA →</div>
+      <div id="docStats"></div>
+      <div class="headerBtnRow">
+        <button class="btn small" id="btnAddImageBlock">🖼️ + Bloc image / synoptique</button>
+      </div>
+    </div>
+    <details id="toc" open>
+      <summary>Sommaire</summary>
+      <div id="tocList"></div>
+    </details>
+    <div class="progressWrap" id="progressPanel"></div>
+    <div id="docBody"></div>
+  </div>
+
+  <div class="col" id="colAI">
+    <div class="section-title">Variables du projet</div>
+    <div id="varList"></div>
+    <button class="btn small" id="btnAddVar" style="width:100%;margin-bottom:14px;">+ Nouvelle variable</button>
+
+    <div class="section-title">
+      <span>Rédaction assistée par IA</span>
+      <button class="btn small ghost" id="btnApiKey" style="text-transform:none;letter-spacing:0;font-weight:500;">🔑 Clé API</button>
+    </div>
+    <label style="font-size:11.5px;color:var(--muted);">Chapitre cible</label>
+    <select id="aiChapterSel"></select>
+    <label style="font-size:11.5px;color:var(--muted);margin-top:6px;display:block;">Notes / extrait CCTP</label>
+    <div class="importTxtRow">
+      <button class="btn small ghost" id="btnImportNotesTxt">📄 Importer un .txt</button>
+      <input type="file" id="importNotesFile" accept=".txt,text/plain" style="display:none;">
+    </div>
+    <textarea id="aiNotes" placeholder="Collez vos notes en vrac ou un extrait du CCTP pour ce chapitre…"></textarea>
+    <button class="btn primary" id="btnGenerate" style="width:100%;">✨ Générer le paragraphe</button>
+    <div class="aiStatus" id="aiStatus"></div>
+    <textarea id="aiResult" placeholder="Le paragraphe généré apparaîtra ici, modifiable…" style="display:none;"></textarea>
+    <button class="btn" id="btnInsertAI" style="width:100%;display:none;margin-top:6px;">↳ Insérer dans le document</button>
+    <div class="hint">L'IA rédige dans le style des articles de la banque (utilisés comme exemples). Relisez toujours le résultat avant envoi. L'import CCTP ne supporte que le texte brut (.txt) — pour un PDF/Word, copiez-collez le texte ici.</div>
+  </div>
+</div>
+
+<div class="modalOverlay" id="modalArticle">
+  <div class="modalBox">
+    <h3 id="modalArticleTitle">Nouvel article</h3>
+    <label>Chapitre</label>
+    <select id="mChap"></select>
+    <label>Titre du sous-chapitre</label>
+    <input id="mSubTitle" placeholder="ex: Traitement de la cuisine">
+    <label>Texte</label>
+    <textarea id="mText" placeholder="Texte de l'article… utilisez {{variable}} pour les valeurs à personnaliser"></textarea>
+    <label>Mots-clés (séparés par des virgules)</label>
+    <input id="mTags" placeholder="ex: PAC, désenfumage, GTB">
+    <div class="modalActions">
+      <button class="btn ghost" id="mCancel">Annuler</button>
+      <button class="btn primary" id="mSave">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<div class="modalOverlay" id="modalLoad">
+  <div class="modalBox">
+    <h3>Charger un projet</h3>
+    <div id="loadList" style="max-height:300px;overflow-y:auto;"></div>
+    <div class="modalActions">
+      <button class="btn ghost" id="loadCancel">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<div class="modalOverlay" id="modalApiKey">
+  <div class="modalBox">
+    <h3>🔑 Configuration IA</h3>
+    <label>Fournisseur</label>
+    <select id="aiProviderSel">
+      <option value="claude">Claude (Anthropic)</option>
+      <option value="gemini">Gemini (Google)</option>
+    </select>
+
+    <div id="providerClaude">
+      <p class="hint" style="margin:10px 0;">
+        Ouvert dans Claude.ai, la génération fonctionne automatiquement, sans clé.<br><br>
+        En local (fichier .html téléchargé, hors Claude.ai), renseignez votre propre clé API Anthropic
+        (créée sur <b>console.anthropic.com</b> → API Keys). Stockée uniquement dans ce navigateur.
+        Facturée sur votre compte Anthropic.
+      </p>
+      <label>Clé API Anthropic (sk-ant-…)</label>
+      <input id="apiKeyInputClaude" type="password" placeholder="sk-ant-...">
+    </div>
+
+    <div id="providerGemini" style="display:none;">
+      <p class="hint" style="margin:10px 0;">
+        Gemini nécessite toujours votre propre clé, y compris dans Claude.ai (créée sur
+        <b>aistudio.google.com</b> → Get API key). Stockée uniquement dans ce navigateur.
+        Facturée sur votre compte Google (offre gratuite disponible selon le modèle).
+      </p>
+      <label>Clé API Gemini</label>
+      <input id="apiKeyInputGemini" type="password" placeholder="AIza...">
+      <label>Modèle (facultatif)</label>
+      <input id="geminiModelInput" placeholder="gemini-2.5-flash">
+    </div>
+    <p class="hint">⚠️ Les clés sont stockées en clair dans ce navigateur (localStorage / stockage local). Évitez un poste partagé, et supprimez la clé après usage si besoin.</p>
+
+    <div class="modalActions">
+      <button class="btn ghost danger" id="apiKeyClear">Supprimer la clé du fournisseur affiché</button>
+      <button class="btn ghost" id="apiKeyCancel">Fermer</button>
+      <button class="btn primary" id="apiKeySave">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<div class="modalOverlay" id="modalInsertAI">
+  <div class="modalBox">
+    <h3>Insérer le paragraphe généré</h3>
+    <label>Titre du sous-chapitre</label>
+    <input id="iaTitle" placeholder="ex: Nouveau paragraphe">
+    <div class="checkRow">
+      <input type="checkbox" id="iaSaveToBank">
+      <label style="margin:0;" for="iaSaveToBank">Enregistrer aussi ce paragraphe dans la banque d'articles réutilisables</label>
+    </div>
+    <div class="modalActions">
+      <button class="btn ghost" id="iaCancel">Annuler</button>
+      <button class="btn primary" id="iaConfirm">Insérer</button>
+    </div>
+  </div>
+</div>
+
+<div class="modalOverlay" id="modalChapters">
+  <div class="modalBox wide">
+    <h3>🗂️ Gestion des chapitres</h3>
+    <p class="hint">Renommez, réordonnez, ajoutez ou supprimez les chapitres de la trame. Un chapitre contenant des articles (banque ou document) ne peut pas être supprimé.</p>
+    <div id="chapRows"></div>
+    <button class="btn small" id="btnAddChap" style="margin-top:8px;">+ Ajouter un chapitre</button>
+    <div class="modalActions">
+      <button class="btn primary" id="chapClose">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<div class="modalOverlay" id="modalConfirmVars">
+  <div class="modalBox">
+    <h3>⚠️ Variables non résolues</h3>
+    <p class="hint">Les jetons suivants apparaissent encore dans le document (ils n'ont pas de valeur, ou n'ont pas été appliqués) :</p>
+    <div class="warnList" id="unresolvedVarsList"></div>
+    <p class="hint">Exporter quand même le document en l'état ?</p>
+    <div class="modalActions">
+      <button class="btn ghost" id="cvCancel">Annuler</button>
+      <button class="btn primary" id="cvConfirm">Exporter quand même</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* ===================== STORAGE ABSTRACTION ===================== */
+const idb = {
+  _dbPromise:null,
+  db(){
+    if(this._dbPromise) return this._dbPromise;
+    this._dbPromise = new Promise((resolve,reject)=>{
+      if(!window.indexedDB){ reject(new Error('IndexedDB indisponible')); return; }
+      const req = indexedDB.open('memoireTechniqueKV', 1);
+      req.onupgradeneeded = ()=>{ req.result.createObjectStore('kv'); };
+      req.onsuccess = ()=> resolve(req.result);
+      req.onerror = ()=> reject(req.error);
+    });
+    return this._dbPromise;
+  },
+  async get(key){
+    const db = await this.db();
+    return new Promise((resolve,reject)=>{
+      const tx = db.transaction('kv','readonly');
+      const rq = tx.objectStore('kv').get(key);
+      rq.onsuccess = ()=> resolve(rq.result===undefined ? null : rq.result);
+      rq.onerror = ()=> reject(rq.error);
+    });
+  },
+  async set(key,value){
+    const db = await this.db();
+    return new Promise((resolve,reject)=>{
+      const tx = db.transaction('kv','readwrite');
+      tx.objectStore('kv').put(value,key);
+      tx.oncomplete = ()=> resolve();
+      tx.onerror = ()=> reject(tx.error);
+    });
+  },
+  async delete(key){
+    const db = await this.db();
+    return new Promise((resolve,reject)=>{
+      const tx = db.transaction('kv','readwrite');
+      tx.objectStore('kv').delete(key);
+      tx.oncomplete = ()=> resolve();
+      tx.onerror = ()=> reject(tx.error);
+    });
+  },
+  async list(prefix){
+    const db = await this.db();
+    return new Promise((resolve,reject)=>{
+      const tx = db.transaction('kv','readonly');
+      const os = tx.objectStore('kv');
+      const keys = [];
+      const rq = os.openCursor ? os.openCursor() : null;
+      if(!rq){ resolve(keys); return; }
+      rq.onsuccess = (e)=>{
+        const cursor = e.target.result;
+        if(cursor){
+          if(String(cursor.key).startsWith(prefix)) keys.push(cursor.key);
+          cursor.continue();
+        } else resolve(keys);
+      };
+      rq.onerror = ()=> reject(rq.error);
+    });
+  }
+};
+
+// window.storage (host-provided) > IndexedDB (large quota, used for a standalone downloaded file) > localStorage (last resort, ~5-10 Mo)
+const store = {
+  async get(key){
+    try{
+      if(window.storage){ const r = await window.storage.get(key,false); return r?r.value:null; }
+    }catch(e){}
+    try{
+      if(window.indexedDB) return await idb.get(key);
+    }catch(e){}
+    return localStorage.getItem(key);
+  },
+  async set(key,value){
+    try{
+      if(window.storage){ await window.storage.set(key,value,false); return; }
+    }catch(e){}
+    try{
+      if(window.indexedDB){ await idb.set(key,value); return; }
+    }catch(e){}
+    localStorage.setItem(key,value);
+  },
+  async delete(key){
+    try{
+      if(window.storage){ await window.storage.delete(key,false); return; }
+    }catch(e){}
+    try{
+      if(window.indexedDB){ await idb.delete(key); return; }
+    }catch(e){}
+    localStorage.removeItem(key);
+  },
+  async list(prefix){
+    try{
+      if(window.storage){ const r = await window.storage.list(prefix,false); return r?r.keys:[]; }
+    }catch(e){}
+    try{
+      if(window.indexedDB) return await idb.list(prefix);
+    }catch(e){}
+    return Object.keys(localStorage).filter(k=>k.startsWith(prefix));
+  }
+};
+
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t=setTimeout(()=>t.classList.remove('show'),2600);
+}
+
+/* ===================== CHAPITRES (éditables) ===================== */
+const DEFAULT_CHAPTERS = [
+  {id:'1', title:"Hypothèses de conception & bases de calcul"},
+  {id:'2', title:"Solutions techniques proposées"},
+  {id:'3', title:"Conformité réglementaire"}
+];
+
+/* ===================== BANQUE DE PARAGRAPHES (seed) =====================
+   Extraite et généralisée du mémoire technique Lot 05 CVC - BPVF.
+   {{variable}} = valeur à personnaliser par projet. */
+const SEED_BANK = [
+{chap:'1', sub:'1.1', title:"Présentation du projet", tags:"présentation,contexte,programme",
+ text:`Le présent mémoire technique décrit les dispositions prévues par notre offre pour le lot {{numero_lot}} – {{intitule_lot}} – dans le cadre de {{nature_operation}} {{nom_operation}}, situé {{adresse}}, conformément au CCTP DCE et à ses prescriptions.
+
+L'opération porte sur {{description_operation}}. L'immeuble, d'une surface utile d'environ {{surface}} m² à usage de {{usage}}, est composé de {{composition_batiment}}.
+
+{{description_zones_specifiques}}
+
+Le projet est soumis à la {{reference_reglementaire_thermique}}.`},
+
+{chap:'1', sub:'1.2', title:"Conditions intérieures de base", tags:"température,confort,hygrométrie",
+ text:`Les conditions intérieures de base retenues pour le dimensionnement sont les suivantes :
+
+<table>
+<tr><th>Local</th><th>Été</th><th>HR été</th><th>Hiver</th><th>HR hiver</th></tr>
+<tr><td>Bureaux / Salles de réunion</td><td>26 °C (± 2 °C)</td><td>Contrôlée*</td><td>19 °C (± 2 °C)</td><td>NC</td></tr>
+<tr><td>Hall</td><td>26 °C</td><td>NC</td><td>19 °C</td><td>NC</td></tr>
+<tr><td>Sanitaires</td><td>NC</td><td>NC</td><td>19 °C</td><td>NC</td></tr>
+<tr><td>Locaux non climatisés</td><td>NC</td><td>NC</td><td>16 °C</td><td>NC</td></tr>
+</table>
+
+NC : Non contrôlé. * : dans les locaux avec plafond actif, l'humidité relative est contrôlée pour éviter la condensation sur les plafonds actifs.`},
+
+{chap:'1', sub:'1.4', title:"Base de dimensionnement des équipements terminaux", tags:"occupation,dimensionnement,surpuissance",
+ text:`Les bases de dimensionnement des équipements terminaux sont les suivantes :
+- Occupation des bureaux : 1 personne pour 10 m²
+- Occupation des salles de réunion : 1 personne pour 2 m²
+- Surpuissance sur la distribution d'eau glacée : 15 % sur les colonnes
+
+{{repartition_salles_reunion}}, afin d'offrir au futur preneur un maximum de flexibilité dans l'implantation des salles de réunion, dans la limite de la puissance de chauffage et de climatisation disponible.`},
+
+{chap:'1', sub:'1.5', title:"Hypothèses d'apports internes", tags:"apports internes,calcul,réglementation thermique",
+ text:`Les calculs sont effectués selon les réglementations en vigueur (décrets et arrêtés du 24 mai 2006 et du 19 juillet 2006, méthode Th-CE), avec la méthode informatique CLIMAWIN utilisant les règles ASHRAE. Les apports internes retenus sont :
+- Éclairage bureaux : 6 W/m²
+- Machines de bureaux : 150 W par appareil (1 appareil par occupant)
+- Occupants : 80 W sensibles / 80 W latents par personne
+
+L'opération est associée à un calcul issu des règles de la Réglementation Thermique Existante Globale, avec les exigences suivantes : Ubât,projet < Ubât,réf ; Cep,projet ≤ Cep,initial – 30 % ; Cep,projet ≤ Cep,réf – 40 % ; la condition Tic ≤ Tic,réf est respectée pour tous les espaces non rafraîchis.`},
+
+{chap:'1', sub:'1.6', title:"Renouvellement d'air", tags:"ventilation,débit,filtration",
+ text:`- Bureaux : 25 m³/h par occupant
+- Salles de réunion : 30 m³/h par occupant
+- Sanitaires : selon réglementation (RSDT)
+- Pré-filtration d'air neuf hygiénique : F7
+- Filtration d'air neuf hygiénique : F9
+
+Les vitesses d'air respectent, dans les bureaux, salles de réunion et postes d'accueil : V ≤ 0,15 m/s en mode chauffage et V ≤ 0,2 m/s en mode rafraîchissement (consigne proche de 26 °C). La classe d'étanchéité à l'air des réseaux aérauliques est a minima de classe B selon les normes NF EN 12237, NF EN 1507 et NF EN 13779.`},
+
+{chap:'2', sub:'2.1', title:"Production thermique et frigorifique", tags:"PAC,pompe à chaleur,production",
+ text:`Les besoins chauds et froids sont couverts par {{description_production}}, installée(s) dans un local technique en {{localisation_production}}.
+
+La production de chaud et de froid est réalisée par {{nb_pac}} pompe(s) à chaleur air/eau fonctionnant en thermofrigopompe. Elles délivrent un régime d'eau glacée de {{regime_eg}} et d'eau chaude de {{regime_ec}}, pour un total de {{puissance_totale}} kWf. Chaque pompe à chaleur est dimensionnée pour {{repartition_pac}} % des besoins du bâtiment. Les PAC fonctionnent en cascade en fonction de la demande, la cascade étant réalisée lorsque l'EER maximum de la PAC est atteint. Les PAC sont dimensionnées pour une température extérieure de {{temp_ete}} °C en été et {{temp_hiver}} °C en hiver.
+
+Matériel prévu :
+- {{marque_pac}}, modèle {{modele_pac}} ou équivalent`},
+
+{chap:'2', sub:'2.1b', title:"Pompes primaires et ballons anti-court cycle", tags:"pompes,ballon,anti-court cycle",
+ text:`Il est prévu une pompe primaire par circuit de production asservie à la PAC, de marque {{marque_pompe}} ou équivalent, double en ligne, centrifuge.
+
+Le retour primaire de chaque côté (froid et chaud) est pourvu d'un ballon anti-court cycle de {{volume_ballon}} L par PAC.`},
+
+{chap:'2', sub:'2.2', title:"Distribution hydraulique", tags:"distribution,hydraulique,réseaux,calorifugeage",
+ text:`Depuis le local de distribution, la distribution des plateaux de bureaux est de type {{type_distribution}}.
+
+Les réseaux comprennent : vannes d'isolement et d'équilibrage, vannes de régulation motorisées {{marque_vannes}}, pompes doubles à permutation automatique, capteurs de température et de pression, purgeurs automatiques et manuels, pots à boue et vidanges, compteurs d'énergie avec renvoi GTB, systèmes de traitement de l'expansion, de la dilatation, de la qualité d'eau et du risque de gel.
+
+Un groupe de maintien de pression et un module de dégazage sont prévus sur les circuits principaux de chauffage et de climatisation.
+
+Les canalisations eau chaude et eau glacée sont réalisées en tube acier noir TARIF 1 et 10 (DTU 65.10), recouvertes de 2 couches de peinture antirouille de couleurs différentes, éprouvées à 2 fois la pression de service (minimum 10 bars) pendant 24 heures.
+
+Calorifugeage : réseaux eau glacée en Kootherm ou équivalent (λ=0,024 W/mK), épaisseurs de 20 à 40 mm selon diamètre ; réseaux eau chaude en Rockwool ou équivalent (λ=0,034 W/mK), épaisseurs de 20 à 50 mm selon diamètre.`},
+
+{chap:'2', sub:'2.3', title:"Traitement aéraulique", tags:"CTA,ventilation,double flux,récupération",
+ text:`La ventilation est de type double flux. Les centrales de traitement d'air double flux sont équipées d'une roue de récupération (rendement 80 % certifié, taux de recyclage inférieur à 2,5 %).
+
+Les CTA des bureaux sont dimensionnées avec un coefficient de foisonnement de 0,9 dans les zones de bureaux et de 0,8 dans les zones de salles de réunion. Le débit varie selon l'occupation ou le taux de CO2.
+
+Composition type des CTA : ventilateurs de soufflage et d'extraction à débit variable (moteur EC IE3, avec bipasse), registres tout ou rien à l'air neuf et au rejet, thermostat antigel, manchettes souples, pièges à sons, échangeur de récupération à roue, filtre G4 sur l'air repris, filtre F7 sur l'air neuf en amont de l'échangeur, filtre F9 sur l'air neuf en aval de l'échangeur, batterie eau chaude, batterie eau glacée, batterie de réchauffage électrique, vanne de régulation auto-équilibrante avec intégrateur d'énergie type Energy Valve ({{marque_vanne_energie}} ou équivalent), enveloppe double peau isolation 50 mm minimum M0.`},
+
+{chap:'2', sub:'2.4a', title:"Plateaux de bureaux — plafonds réversibles", tags:"plafond réversible,plafond actif,bureaux",
+ text:`Les terminaux sont de type plafond réversible 2 tubes avec distribution 2 tubes par façade. La régulation est réalisée par vannes 2 voies régulant les plafonds, asservies à des contacts de fenêtre. Le plafond actif est de marque {{marque_plafond}} ou équivalent, matelas acoustique laine minérale 20 mm/28 kg/m³ (αW = 0,8). Puissance nominale de refroidissement (10K) selon EN 14240 : {{puissance_froid}} W/m². Puissance nominale de chauffe (15K) selon EN 14037 : {{puissance_chaud}} W/m².`},
+
+{chap:'2', sub:'2.4b', title:"Locaux spécifiques — ventilo-convecteurs", tags:"ventilo-convecteur,VC,locaux spécifiques",
+ text:`Ces locaux spécifiques sont chauffés et rafraîchis par ventilo-convecteurs 4 tubes de marque {{marque_vc}} ou équivalent. Raccordement par tube flexible inox calorifugé, régulation par vanne 2 voies avec régulateur raccordé à la GTC.`},
+
+{chap:'2', sub:'2.4c', title:"Hall — plancher chauffant/rafraîchissant", tags:"hall,plancher chauffant,plancher rafraîchissant",
+ text:`Le traitement thermique du hall est assuré par une CTA dédiée. Le plancher chaud et froid est réalisé suivant le procédé {{marque_plancher}} ou équivalent, avec nourrices de distribution, boucles en tube polypropylène, vannes d'arrêt et de réglage sur chaque boucle. Température maximale de surface admise : 27 °C.`},
+
+{chap:'2', sub:'2.4d', title:"Locaux VDI et local serveur", tags:"VDI,local serveur,VRV",
+ text:`Le traitement thermique des locaux VDI est assuré par un VRV dédié. Le local serveur est traité par une installation neuve (groupe VRV, fonctionnement R32, froid seul, cassettes plafond).`},
+
+{chap:'2', sub:'2.4e', title:"Traitement de la cuisine", tags:"cuisine,hotte,extraction",
+ text:`La ventilation des cuisines est assurée par les hottes d'extraction (suivant tableaux du cuisiniste), avec compensation par une centrale tout air neuf de marque {{marque_cta_cuisine}} (registre antigel, préfiltre 90 % gravimétrique, filtre 90 % opacimétrique, batteries chaude et froide, régulation par vanne 2 voies). Chaque hotte d'extraction cuisson est raccordée à un extracteur 400 °C/2 heures, de type 2 vitesses.`},
+
+{chap:'2', sub:'2.4f', title:"Ventilations diverses", tags:"réserves,locaux divers,extraction",
+ text:`Les réserves et locaux divers sont ventilés par un réseau d'extraction indépendant, dimensionné pour obtenir un débit au moins égal à 3 vol/h dans le local poubelle et 1 vol/h dans les autres locaux, compensation par transfert depuis la circulation.`},
+
+{chap:'2', sub:'2.5', title:"Désenfumage", tags:"désenfumage,IT 246,sécurité incendie",
+ text:`Les locaux d'une surface supérieure à 300 m² sont désenfumés mécaniquement selon l'IT 246, à raison de 12 vol/h, dans le respect de la règle des 4H. Les coffrets de relayage sont installés hors zone de mise en sécurité (IT 246 art. 4.7.3, norme NF S 61937), équipés d'interrupteur de proximité, contrôleur de débit, commande manuelle, boîtier de coupure pompiers et télécommande de réarmement à clef. Les ventilateurs d'extraction sont centrifuges de marque {{marque_ventilateur}} ou équivalent, certification 400°/2 heures.`},
+
+{chap:'2', sub:'2.6', title:"Régulation et GTB", tags:"GTB,GTC,régulation,supervision",
+ text:`L'ensemble du matériel de régulation est compatible avec le système de supervision du lot GTB. Les fonctions assurées comprennent le pilotage des régulateurs des terminaux, des régulations des CTA, des régulations des PAC, ainsi que le report de synthèse défaut de chaque terminal et de chaque extracteur.
+
+Les capteurs sont du type résistif (précision ± 0,2 K pour les sondes de température, ± 1 % pour les capteurs de pression). Les régulateurs numériques principaux (automates API) sont regroupés dans les armoires électriques, adressables et 100 % programmables, raccordés en Ethernet TCP/IP. Les vannes et registres motorisés sont de marque {{marque_regulation}}, commande 0-10 V.
+
+Comptages : des comptages séparés par usage sont installés, remontés sur GTB, permettant de mesurer à minima 90 % de la consommation énergétique annuelle aux différents usages finaux.`},
+
+{chap:'2', sub:'2.7', title:"Installations électriques", tags:"électrique,NF C 15-100,tableaux",
+ text:`Les installations électriques sont réalisées conformément à la norme NF C 15-100 (y compris additifs) et au décret du 14 novembre 1962. Les tableaux électriques comprennent la protection, la commande et la signalisation des équipements, avec une réserve de 30 % de capacité. Les variateurs de vitesse présentent un THDI < 5 %. Tous les moteurs non visibles des tableaux sont équipés d'un sectionneur de proximité.
+
+Les compteurs intègrent un comptage numérique communicant, protocole ModBUS, précision classe 2 en thermique et classe 1 en électricité, certification MID, avec renvoi GTB.`},
+
+{chap:'3', sub:'3.1', title:"Certifications et labels environnementaux", tags:"HQE,certification,label",
+ text:`Notre offre respecte les certifications visées par l'opération : {{certifications_visees}}, ainsi que les dispositions intégrées au Programme Environnemental.`},
+
+{chap:'3', sub:'3.2', title:"Réglementation thermique", tags:"RT existant,Ubât,Cep",
+ text:`Le calcul réglementaire est réalisé selon les règles de la Réglementation Thermique Existante Globale, avec les exigences suivantes : Ubât,projet < Ubât,réf ; Cep,projet ≤ Cep,initial – 30 % ; Cep,projet ≤ Cep,réf – 40 % ; Tic ≤ Tic,réf pour tous les espaces non rafraîchis. Toute évolution majeure du projet fera l'objet d'une reprise du calcul réglementaire.`},
+
+{chap:'3', sub:'3.3', title:"Qualité de l'air intérieur", tags:"QAI,filtration,CO2",
+ text:`Un dispositif de filtration de l'air neuf en amont des locaux est mis en place afin de respecter une qualité d'air intérieur de classe SUP 1 au sens de l'annexe B.4.2 de la norme EN 16798-3. Le niveau de filtration attendu sur l'air neuf est F7+F9. Les espaces à occupation variable et imprévisible sont équipés d'un dispositif d'asservissement des débits d'air au taux de CO2, avec report GTB des niveaux mesurés et du taux d'ouverture des registres motorisés.`},
+
+{chap:'3', sub:'3.4', title:"Étanchéité des réseaux et acoustique", tags:"étanchéité,acoustique,NR",
+ text:`Les réseaux aérauliques respectent a minima la classe B d'étanchéité à l'air selon les normes NF EN 12237, NF EN 1507 et NF EN 13779, vérifiée par mesure avant livraison. L'enveloppe des caissons de traitement d'air présente une classe d'étanchéité à l'air a minima de niveau L2. Les dispositions acoustiques respectent les objectifs de la notice acoustique du projet, avec les courbes indicatives suivantes : bureaux fermés/salles de réunion NR 20/30, bureaux paysagés NR 30/40, hall NR 30/40.`},
+
+{chap:'3', sub:'3.5', title:"Certificat d'Économie d'Énergie (CEE)", tags:"CEE,économie d'énergie",
+ text:`Conformément à la clause CEE du CCTP, le Maître d'Ouvrage se réserve l'intégralité des droits attachés à la valorisation des opérations d'économies d'énergie réalisées dans le cadre du marché. Notre offre est établie hors toute valorisation financière liée aux CEE.`},
+
+{chap:'3', sub:'3.6', title:"Désenfumage réglementaire", tags:"désenfumage,IT 246,IT 263",
+ text:`Le désenfumage mécanique des locaux concernés est conforme à l'IT 246. Le désenfumage naturel des espaces communs est conforme à l'IT 263. Les clapets coupe-feu sont agréés coupe-feu 2 heures par le CSTB.`},
+
+{chap:'3', sub:'3.7', title:"Démarche Commissioning", tags:"commissioning,CxA,HQE",
+ text:`Dans le cadre de la démarche de certification {{certification_hqe}}, une démarche de Commissioning est mise en œuvre sous pilotage d'un CxA, couvrant l'ensemble des équipements techniques sensibles à l'énergie : chauffage, production et distribution d'ECS, plomberie, éclairage, ventilation, refroidissement et conditionnement d'air, GTC/GTB, systèmes ENR et infrastructure de comptage. Notre offre intègre la fourniture des fiches d'autocontrôle, la participation aux tests fonctionnels, la formation du personnel d'exploitation et la constitution du Dossier des Ouvrages Exécutés et du Manuel d'Exploitation et de Maintenance.`}
+];
+
+/* ===================== ÉTAT ===================== */
+function freshState(){
+  return {
+    projectName:'',
+    variables:{client:'', site:'', adresse:'', surface:''},
+    chapters: DEFAULT_CHAPTERS.map(c=>({...c})),
+    bank: SEED_BANK.map((a,i)=>({...a, id:'seed_'+i})),
+    doc: []   // {id, bankId, chap, sub, title, text, sourceText, manuallyEdited, images}
+  };
+}
+let STATE = freshState();
+let docCounter = 0;
+
+/* ===================== HISTORIQUE (Annuler / Rétablir) ===================== */
+let historyStack = [];
+let redoStack = [];
+const HISTORY_LIMIT = 40;
+function snapshotDoc(){
+  return { doc: JSON.parse(JSON.stringify(STATE.doc)), variables: JSON.parse(JSON.stringify(STATE.variables)) };
+}
+function pushHistory(){
+  historyStack.push(snapshotDoc());
+  if(historyStack.length > HISTORY_LIMIT) historyStack.shift();
+  redoStack = [];
+  updateHistoryButtons();
+}
+function undo(){
+  if(!historyStack.length) return;
+  redoStack.push(snapshotDoc());
+  const prev = historyStack.pop();
+  STATE.doc = prev.doc; STATE.variables = prev.variables;
+  docCounter = STATE.doc.reduce((m,d)=>{ const n=parseInt((d.id||'').split('_')[1]); return isNaN(n)?m:Math.max(m,n); },docCounter);
+  renderDoc(); renderVars(); updateHistoryButtons();
+  toast('Action annulée');
+}
+function redo(){
+  if(!redoStack.length) return;
+  historyStack.push(snapshotDoc());
+  const next = redoStack.pop();
+  STATE.doc = next.doc; STATE.variables = next.variables;
+  renderDoc(); renderVars(); updateHistoryButtons();
+  toast('Action rétablie');
+}
+function updateHistoryButtons(){
+  document.getElementById('btnUndo').disabled = historyStack.length===0;
+  document.getElementById('btnRedo').disabled = redoStack.length===0;
+}
+document.getElementById('btnUndo').onclick = undo;
+document.getElementById('btnRedo').onclick = redo;
+document.addEventListener('keydown', (e)=>{
+  const mod = e.ctrlKey || e.metaKey;
+  if(!mod) return;
+  const tag = (e.target && e.target.tagName) || '';
+  const editable = tag==='INPUT' || tag==='TEXTAREA' || (e.target && e.target.isContentEditable);
+  if(e.key.toLowerCase()==='z' && !e.shiftKey){
+    if(editable && tag!=='INPUT') return; // let native undo work in textareas/contenteditable
+    e.preventDefault(); undo();
+  } else if((e.key.toLowerCase()==='y') || (e.key.toLowerCase()==='z' && e.shiftKey)){
+    if(editable && tag!=='INPUT') return;
+    e.preventDefault(); redo();
+  } else if(e.key.toLowerCase()==='s'){
+    e.preventDefault(); document.getElementById('btnSave').click();
+  }
+});
+
+/* ===================== HELPERS ===================== */
+function escapeHtml(s){
+  return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+// Allowlist sanitizer: only table markup (and a few inline tags) survive; everything else is
+// escaped as text. Used for any content that may contain raw HTML (seed bank, user-entered
+// articles, imported projects) so a crafted paragraph or a shared project file can't inject
+// arbitrary markup/scripts into the document.
+const ALLOWED_TAGS = new Set(['TABLE','THEAD','TBODY','TR','TD','TH','BR','B','STRONG','I','EM','U','UL','OL','LI']);
+const ALLOWED_ATTRS = { TD:['colspan','rowspan'], TH:['colspan','rowspan'] };
+function sanitizeFragment(html){
+  const doc = new DOMParser().parseFromString('<body>'+html+'</body>', 'text/html');
+  (function clean(node){
+    [...node.childNodes].forEach(child=>{
+      if(child.nodeType === Node.ELEMENT_NODE){
+        if(!ALLOWED_TAGS.has(child.tagName)){
+          const text = document.createTextNode(child.textContent);
+          node.replaceChild(text, child);
+          return;
+        }
+        [...child.attributes].forEach(attr=>{
+          const allowed = ALLOWED_ATTRS[child.tagName] || [];
+          if(!allowed.includes(attr.name)) child.removeAttribute(attr.name);
+        });
+        clean(child);
+      }
+    });
+  })(doc.body);
+  return doc.body.innerHTML;
+}
+function textToHtml(t){
+  t = t || '';
+  if(/<[a-z][\s\S]*>/i.test(t)) return sanitizeFragment(t);
+  return escapeHtml(t).replace(/\n/g,'<br>');
+}
+function chapterTitle(id){
+  const c = STATE.chapters.find(c=>c.id===id);
+  return c ? c.title : '';
+}
+function plainTextOf(t){
+  return (t||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+}
+function findUnresolvedVarTokens(){
+  const re = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
+  const found = new Set();
+  STATE.doc.forEach(d=>{
+    let m;
+    const text = d.text || '';
+    while((m = re.exec(text))) found.add(m[1]);
+  });
+  return [...found];
+}
+
+/* Sequential display numbering, computed fresh from current order (fixes stale numbers
+   after reordering — the stored `sub` on each item stays as an internal/bank reference id). */
+function numberedDocItems(){
+  const byChap = {};
+  const flat = [];
+  STATE.chapters.forEach(ch=>{
+    const items = STATE.doc.filter(d=>d.chap===ch.id);
+    byChap[ch.id] = items.map((d,i)=>{
+      const entry = { item:d, number: ch.id+'.'+(i+1) };
+      flat.push(entry);
+      return entry;
+    });
+  });
+  return { byChap, flat };
+}
+
+/* ===================== RENDER: BANQUE ===================== */
+let bankOpenState = {}; // chap -> bool
+
+function renderBank(filter){
+  filter = (filter||'').toLowerCase().trim();
+  const list = document.getElementById('bankList');
+  list.innerHTML = '';
+  const addedBankIds = new Set(STATE.doc.filter(d=>d.bankId).map(d=>d.bankId));
+  STATE.chapters.forEach(ch=>{
+    const items = STATE.bank.filter(a=>a.chap===ch.id && matchesFilter(a,filter));
+    if(filter && items.length===0) return;
+    const group = document.createElement('div');
+    group.className = 'chapGroup' + (bankOpenState[ch.id] || filter ? ' open':'');
+    const head = document.createElement('div');
+    head.className='chapHead';
+    head.innerHTML = `<span><span class="chevron">▶</span> ${ch.id}. ${escapeHtml(ch.title)}</span><span style="color:var(--muted);font-weight:400;">${items.length}</span>`;
+    head.onclick = ()=>{ bankOpenState[ch.id] = !group.classList.contains('open'); group.classList.toggle('open'); };
+    const body = document.createElement('div');
+    body.className='chapBody';
+    items.sort((a,b)=>String(a.sub).localeCompare(String(b.sub)));
+    items.forEach(a=>{
+      const card = document.createElement('div');
+      card.className='articleCard';
+      const added = addedBankIds.has(a.id);
+      card.innerHTML = `
+        <div class="aTitle"><span>${a.sub} — ${escapeHtml(a.title)}</span>${added?'<span class="badge added">✓ Ajouté</span>':''}</div>
+        <div class="aPreview">${escapeHtml(plainTextOf(a.text)).slice(0,140)}…</div>
+        <div class="aActions">
+          <button class="btn small addBtn">+ Ajouter</button>
+          <button class="btn small ghost editBtn">Éditer</button>
+        </div>`;
+      card.querySelector('.addBtn').onclick = ()=>addArticleToDoc(a);
+      card.querySelector('.editBtn').onclick = ()=>openArticleModal(a);
+      body.appendChild(card);
+    });
+    group.appendChild(head);
+    group.appendChild(body);
+    list.appendChild(group);
+  });
+  renderProgress();
+}
+function matchesFilter(a,filter){
+  if(!filter) return true;
+  const hay = (a.title+' '+a.sub+' '+(a.tags||'')+' '+a.text).toLowerCase();
+  return hay.includes(filter);
+}
+
+/* ===================== PROGRESSION / COUVERTURE ===================== */
+function renderProgress(){
+  const panel = document.getElementById('progressPanel');
+  if(!panel) return;
+  const totalBank = STATE.bank.length;
+  const coveredBankIds = new Set(STATE.doc.filter(d=>d.bankId).map(d=>d.bankId));
+  const pct = totalBank ? Math.round(coveredBankIds.size / totalBank * 100) : 0;
+  let rows = '';
+  STATE.chapters.forEach(ch=>{
+    const bankCount = STATE.bank.filter(a=>a.chap===ch.id).length;
+    const docCount = STATE.doc.filter(d=>d.chap===ch.id && d.bankId && STATE.bank.find(a=>a.id===d.bankId && a.chap===ch.id)).length;
+    if(bankCount===0) return;
+    rows += `<div class="progressRow"><span>${ch.id}. ${escapeHtml(ch.title)}</span><b>${docCount}/${bankCount}</b></div>`;
+  });
+  panel.innerHTML = `
+    <div class="pLabel"><span>Couverture de la banque de référence</span><span>${coveredBankIds.size}/${totalBank}</span></div>
+    <div class="progressBar"><i style="width:${pct}%"></i></div>
+    <div class="progressRows">${rows}</div>`;
+}
+
+/* ===================== ADD / REMOVE / MOVE / DUPLICATE ===================== */
+function addArticleToDoc(a){
+  pushHistory();
+  docCounter++;
+  STATE.doc.push({id:'doc_'+docCounter, bankId:a.id, chap:a.chap, sub:a.sub, title:a.title,
+    text:a.text, sourceText:a.text, manuallyEdited:false, images:[]});
+  renderDoc(); renderBank(document.getElementById('bankSearch').value);
+  toast('Article ajouté au document');
+}
+function removeFromDoc(id){
+  pushHistory();
+  STATE.doc = STATE.doc.filter(d=>d.id!==id);
+  renderDoc(); renderBank(document.getElementById('bankSearch').value);
+}
+function duplicateInDoc(id){
+  pushHistory();
+  const idx = STATE.doc.findIndex(d=>d.id===id);
+  if(idx<0) return;
+  const src = STATE.doc[idx];
+  docCounter++;
+  const copy = { ...JSON.parse(JSON.stringify(src)), id:'doc_'+docCounter, title: src.title + ' (copie)' };
+  STATE.doc.splice(idx+1, 0, copy);
+  renderDoc();
+  toast('Article dupliqué');
+}
+function moveArticle(id, dir){
+  pushHistory();
+  const chap = STATE.doc.find(x=>x.id===id).chap;
+  // Restrict the swap to neighbours within the SAME chapter — swapping raw global indices
+  // used to silently no-op or skip several items whenever chapters were interleaved in
+  // the underlying array (e.g. an AI paragraph inserted between two chapters).
+  const chapIndices = STATE.doc.map((d,i)=> d.chap===chap ? i : -1).filter(i=>i>=0);
+  const idxGlobal = STATE.doc.findIndex(d=>d.id===id);
+  const posInChap = chapIndices.indexOf(idxGlobal);
+  const targetPos = posInChap + dir;
+  if(targetPos<0 || targetPos>=chapIndices.length) return;
+  const swapWith = chapIndices[targetPos];
+  [STATE.doc[idxGlobal], STATE.doc[swapWith]] = [STATE.doc[swapWith], STATE.doc[idxGlobal]];
+  renderDoc();
+}
+function moveArticleToIndex(id, beforeId){
+  pushHistory();
+  const from = STATE.doc.findIndex(d=>d.id===id);
+  if(from<0) return;
+  const [item] = STATE.doc.splice(from,1);
+  let to = beforeId ? STATE.doc.findIndex(d=>d.id===beforeId) : STATE.doc.length;
+  if(to<0) to = STATE.doc.length;
+  STATE.doc.splice(to,0,item);
+  renderDoc();
+}
+
+/* ===================== RENDER: DOCUMENT ===================== */
+let dragState = null;
+
+function renderDoc(){
+  const container = document.getElementById('colDoc');
+  const scrollTop = container.scrollTop;
+  const body = document.getElementById('docBody');
+  body.innerHTML = '';
+  renderTOC();
+  renderStats();
+  renderProgress();
+  if(STATE.doc.length===0){
+    body.innerHTML = `<div class="emptyDoc">Le document est vide.<br>Ajoutez des articles depuis la banque à gauche,<br>ou générez un paragraphe avec l'IA à droite.</div>`;
+    container.scrollTop = scrollTop;
+    return;
+  }
+  const numbering = numberedDocItems();
+  STATE.chapters.forEach(ch=>{
+    const entries = numbering.byChap[ch.id] || [];
+    if(entries.length===0) return;
+    const block = document.createElement('div');
+    block.className='chapterBlock';
+    block.dataset.chap = ch.id;
+    block.innerHTML = `<div class="cNum">${ch.id}. ${escapeHtml(ch.title)}</div>`;
+    entries.forEach(({item:d, number})=>{
+      if(!d.images) d.images = [];
+      const isImageOnly = !d.text;
+      const art = document.createElement('div');
+      art.className='docArticle' + (isImageOnly ? ' imageOnlyBlock' : '');
+      art.dataset.id = d.id;
+      art.draggable = true;
+      art.innerHTML = `
+        <div class="subNum">
+          <span><span class="dragHandle" title="Glisser pour réordonner">⠿</span> ${number} — ${escapeHtml(d.title)} ${d.manuallyEdited?'<span class="editedTag">(modifié manuellement)</span>':''}</span>
+          <span class="aBtns">
+            <button class="btn small ghost mUp" title="Monter">↑</button>
+            <button class="btn small ghost mDown" title="Descendre">↓</button>
+            <button class="btn small ghost dupBtn" title="Dupliquer">⧉</button>
+            <button class="btn small danger delBtn" title="Retirer">✕</button>
+          </span>
+        </div>
+        ${isImageOnly ? '' : `<div class="body" contenteditable="true" data-id="${d.id}">${textToHtml(d.text)}</div>`}
+        <div class="imgGrid"></div>
+        <button class="btn small ghost addImageBtn">🖼️ + Ajouter une image</button>
+        <input type="file" accept="image/*" class="imgFileInput" style="display:none;" multiple>`;
+      art.querySelector('.mUp').onclick = ()=>moveArticle(d.id,-1);
+      art.querySelector('.mDown').onclick = ()=>moveArticle(d.id,1);
+      art.querySelector('.dupBtn').onclick = ()=>duplicateInDoc(d.id);
+      art.querySelector('.delBtn').onclick = ()=>{ if(confirm('Retirer ce bloc du document ?')) removeFromDoc(d.id); };
+      if(!isImageOnly){
+        const bodyEl = art.querySelector('.body');
+        let editStarted = false;
+        bodyEl.addEventListener('focus', ()=>{ if(!editStarted){ pushHistory(); editStarted = true; } });
+        bodyEl.addEventListener('blur', ()=>{ editStarted = false; });
+        bodyEl.addEventListener('input', ()=>{ d.text = bodyEl.innerHTML; d.manuallyEdited = true; });
+      }
+      // Drag & drop reordering (within the whole doc; drop target's chapter/position determines placement)
+      art.addEventListener('dragstart', (e)=>{
+        dragState = d.id;
+        art.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+      });
+      art.addEventListener('dragend', ()=>{ art.classList.remove('dragging'); dragState=null;
+        document.querySelectorAll('.docArticle.dragOver').forEach(el=>el.classList.remove('dragOver')); });
+      art.addEventListener('dragover', (e)=>{ e.preventDefault(); if(dragState && dragState!==d.id) art.classList.add('dragOver'); });
+      art.addEventListener('dragleave', ()=> art.classList.remove('dragOver'));
+      art.addEventListener('drop', (e)=>{
+        e.preventDefault(); art.classList.remove('dragOver');
+        if(!dragState || dragState===d.id) return;
+        moveArticleToIndex(dragState, d.id);
+      });
+      const fileInput = art.querySelector('.imgFileInput');
+      art.querySelector('.addImageBtn').onclick = ()=> fileInput.click();
+      fileInput.addEventListener('change', async ()=>{
+        pushHistory();
+        for(const file of Array.from(fileInput.files)){
+          try{
+            const dataUrl = await readImageResized(file);
+            d.images.push({id:'img_'+Date.now()+Math.random().toString(36).slice(2,6), dataUrl, caption:''});
+          }catch(e){ toast('Erreur image : '+e.message); }
+        }
+        fileInput.value='';
+        renderDoc();
+      });
+      const imgGrid = art.querySelector('.imgGrid');
+      imgGrid.addEventListener('dragover', (e)=>{ if(e.dataTransfer.types.includes('Files')){ e.preventDefault(); imgGrid.classList.add('dropHighlight'); } });
+      imgGrid.addEventListener('dragleave', ()=> imgGrid.classList.remove('dropHighlight'));
+      imgGrid.addEventListener('drop', async (e)=>{
+        if(!e.dataTransfer.files || !e.dataTransfer.files.length) return;
+        e.preventDefault(); imgGrid.classList.remove('dropHighlight');
+        pushHistory();
+        for(const file of Array.from(e.dataTransfer.files)){
+          try{
+            const dataUrl = await readImageResized(file);
+            d.images.push({id:'img_'+Date.now()+Math.random().toString(36).slice(2,6), dataUrl, caption:''});
+          }catch(err){ toast('Erreur image : '+err.message); }
+        }
+        renderDoc();
+      });
+      renderImageGrid(imgGrid, d);
+      block.appendChild(art);
+    });
+    body.appendChild(block);
+  });
+  container.scrollTop = scrollTop;
+}
+
+function renderStats(){
+  const el = document.getElementById('docStats');
+  if(!el) return;
+  if(STATE.doc.length===0){ el.textContent=''; return; }
+  const words = STATE.doc.reduce((sum,d)=> sum + plainTextOf(d.text).split(/\s+/).filter(Boolean).length, 0);
+  const pages = Math.max(1, Math.round(words/430));
+  const imgs = STATE.doc.reduce((sum,d)=> sum + (d.images?d.images.length:0), 0);
+  el.textContent = `${STATE.doc.length} bloc(s) · ${words} mots · ≈ ${pages} page(s) A4 · ${imgs} image(s)`;
+}
+
+function renderTOC(){
+  const el = document.getElementById('tocList');
+  if(!el) return;
+  if(STATE.doc.length===0){ el.innerHTML = '<div class="hint">Le document est vide.</div>'; return; }
+  const numbering = numberedDocItems();
+  let html = '';
+  STATE.chapters.forEach(ch=>{
+    const entries = numbering.byChap[ch.id] || [];
+    if(entries.length===0) return;
+    html += `<div class="tocChap" data-jump="chap-${ch.id}">${ch.id}. ${escapeHtml(ch.title)}</div>`;
+    entries.forEach(({item:d, number})=>{
+      html += `<div class="tocItem" data-jump="${d.id}">${number} — ${escapeHtml(d.title)}</div>`;
+    });
+  });
+  el.innerHTML = html;
+  el.querySelectorAll('[data-jump]').forEach(node=>{
+    node.onclick = ()=>{
+      const target = node.dataset.jump.startsWith('chap-')
+        ? document.querySelector(`.chapterBlock[data-chap="${node.dataset.jump.slice(5)}"]`)
+        : document.querySelector(`.docArticle[data-id="${node.dataset.jump}"]`);
+      if(target) target.scrollIntoView({behavior:'smooth', block:'start'});
+    };
+  });
+}
+
+/* ===================== IMAGES / SYNOPTIQUES ===================== */
+function readImageResized(file, maxWidth=1400, quality=0.85){
+  return new Promise((resolve,reject)=>{
+    if(!file.type.startsWith('image/')){ reject(new Error('Fichier non image')); return; }
+    const reader = new FileReader();
+    reader.onerror = ()=> reject(new Error('Lecture impossible'));
+    reader.onload = ()=>{
+      const img = new Image();
+      img.onerror = ()=> reject(new Error('Image invalide'));
+      img.onload = ()=>{
+        let w = img.width, h = img.height;
+        if(w > maxWidth){ h = Math.round(h * maxWidth / w); w = maxWidth; }
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderImageGrid(container, d){
+  container.innerHTML = '';
+  d.images.forEach(img=>{
+    const card = document.createElement('div');
+    card.className='imgCard';
+    card.innerHTML = `
+      <img src="${img.dataUrl}">
+      <input class="caption" placeholder="Légende de l'image…" value="${escapeHtml(img.caption||'')}">
+      <div class="imgBtns"><button class="btn small danger imgDel">✕ Retirer</button></div>`;
+    card.querySelector('.caption').addEventListener('input', e=>{ img.caption = e.target.value; });
+    card.querySelector('.imgDel').onclick = ()=>{
+      pushHistory();
+      d.images = d.images.filter(x=>x.id!==img.id);
+      renderImageGrid(container, d);
+    };
+    container.appendChild(card);
+  });
+}
+
+document.getElementById('btnAddImageBlock').onclick = ()=>{
+  const chap = prompt('Numéro du chapitre pour ce bloc image ('+STATE.chapters.map(c=>c.id).join(', ')+') :', STATE.chapters[0].id);
+  if(!chap || !STATE.chapters.find(c=>c.id===chap)) { if(chap!==null) toast('Chapitre invalide'); return; }
+  const title = prompt('Titre / légende du synoptique :', 'Synoptique') || 'Synoptique';
+  pushHistory();
+  const existing = STATE.doc.filter(d=>d.chap===chap).length;
+  docCounter++;
+  STATE.doc.push({id:'doc_'+docCounter, bankId:null, chap, sub: chap+'.img'+(existing+1), title, text:'', sourceText:'', manuallyEdited:false, images:[]});
+  renderDoc();
+  toast('Bloc image ajouté — cliquez "+ Ajouter une image" pour le remplir');
+};
+
+/* ===================== VARIABLES (application non destructive) ===================== */
+function renderVars(){
+  const list = document.getElementById('varList');
+  list.innerHTML='';
+  Object.keys(STATE.variables).forEach(k=>{
+    const row = document.createElement('div');
+    row.className='varRow';
+    row.innerHTML = `<input class="vKey" value="${escapeHtml(k)}" style="max-width:90px;">
+                      <input class="vVal" value="${escapeHtml(STATE.variables[k])}" placeholder="valeur">
+                      <button class="btn small danger vDel">✕</button>`;
+    row.querySelector('.vKey').addEventListener('change', e=>{
+      const newKey = e.target.value.trim();
+      if(!newKey || newKey===k) { e.target.value=k; return; }
+      const val = STATE.variables[k];
+      delete STATE.variables[k];
+      STATE.variables[newKey] = val;
+      renderVars();
+    });
+    row.querySelector('.vVal').addEventListener('input', e=>{ STATE.variables[k]=e.target.value; });
+    row.querySelector('.vDel').addEventListener('click', ()=>{ delete STATE.variables[k]; renderVars(); });
+    list.appendChild(row);
+  });
+}
+document.getElementById('btnAddVar').onclick = ()=>{
+  let name = prompt('Nom de la variable (sans les accolades) :','nouvelle_variable');
+  if(!name) return;
+  name = name.trim().replace(/\s+/g,'_');
+  STATE.variables[name] = '';
+  renderVars();
+};
+document.getElementById('btnApplyVars').onclick = ()=>{
+  pushHistory();
+  let count=0, skipped=0;
+  STATE.doc.forEach(d=>{
+    // Re-substitute from the immutable sourceText each time so correcting a variable value
+    // and re-clicking "Appliquer" actually updates already-substituted paragraphs — the old
+    // implementation mutated d.text in place, so once a token was replaced it could never be
+    // found (and re-replaced) again, even after the variable's value changed.
+    if(d.manuallyEdited){ skipped++; return; }
+    if(!d.sourceText) return;
+    let next = d.sourceText;
+    Object.entries(STATE.variables).forEach(([k,v])=>{
+      if(!v) return;
+      const re = new RegExp('\\{\\{\\s*'+k+'\\s*\\}\\}','g');
+      if(re.test(next)) count++;
+      next = next.replace(re, v);
+    });
+    if(next !== d.text) d.text = next;
+  });
+  renderDoc();
+  let msg = count ? `Variables appliquées (${count} remplacement(s))` : "Aucune variable à remplacer trouvée";
+  if(skipped) msg += ` — ${skipped} paragraphe(s) modifié(s) manuellement ignoré(s), vérifiez-les`;
+  toast(msg);
+};
+
+/* ===================== MODAL: NOUVEL / ÉDITER ARTICLE ===================== */
+function fillChapterSelect(sel){
+  sel.innerHTML = STATE.chapters.map(c=>`<option value="${c.id}">${c.id}. ${escapeHtml(c.title)}</option>`).join('');
+}
+
+let editingArticleId = null;
+function openArticleModal(article){
+  editingArticleId = article ? article.id : null;
+  fillChapterSelect(document.getElementById('mChap'));
+  document.getElementById('modalArticleTitle').textContent = article ? 'Éditer l\'article' : 'Nouvel article';
+  document.getElementById('mChap').value = article ? article.chap : STATE.chapters[0].id;
+  document.getElementById('mSubTitle').value = article ? article.title : '';
+  document.getElementById('mText').value = article ? article.text.replace(/<br>/g,'\n') : '';
+  document.getElementById('mTags').value = article ? (article.tags||'') : '';
+  document.getElementById('modalArticle').classList.add('show');
+}
+document.getElementById('btnNewArticle').onclick = ()=> openArticleModal(null);
+document.getElementById('mCancel').onclick = ()=> document.getElementById('modalArticle').classList.remove('show');
+document.getElementById('mSave').onclick = ()=>{
+  const chap = document.getElementById('mChap').value;
+  const title = document.getElementById('mSubTitle').value.trim() || 'Sans titre';
+  const text = document.getElementById('mText').value;
+  const tags = document.getElementById('mTags').value;
+  if(editingArticleId){
+    const a = STATE.bank.find(x=>x.id===editingArticleId);
+    a.chap=chap; a.title=title; a.text=text; a.tags=tags;
+  } else {
+    const existing = STATE.bank.filter(a=>a.chap===chap).length;
+    STATE.bank.push({id:'user_'+Date.now(), chap, sub: chap+'.'+(existing+1), title, text, tags});
+  }
+  document.getElementById('modalArticle').classList.remove('show');
+  renderBank(document.getElementById('bankSearch').value);
+  toast('Article enregistré dans la banque');
+};
+document.getElementById('bankSearch').addEventListener('input', e=> renderBank(e.target.value));
+
+/* ===================== MODAL: GESTION DES CHAPITRES ===================== */
+function renderChapterRows(){
+  const wrap = document.getElementById('chapRows');
+  wrap.innerHTML = '';
+  STATE.chapters.forEach((ch,i)=>{
+    const row = document.createElement('div');
+    row.className='chapRow';
+    row.innerHTML = `<span style="width:24px;color:var(--muted);font-size:12px;">${i+1}</span>
+      <input class="chTitle" value="${escapeHtml(ch.title)}">
+      <button class="btn small ghost chUp" ${i===0?'disabled':''}>↑</button>
+      <button class="btn small ghost chDown" ${i===STATE.chapters.length-1?'disabled':''}>↓</button>
+      <button class="btn small danger chDel">✕</button>`;
+    row.querySelector('.chTitle').addEventListener('change', e=>{
+      ch.title = e.target.value.trim() || ch.title;
+      refreshAllChapterUI();
+    });
+    row.querySelector('.chUp').onclick = ()=>{
+      if(i===0) return;
+      [STATE.chapters[i-1], STATE.chapters[i]] = [STATE.chapters[i], STATE.chapters[i-1]];
+      renderChapterRows(); refreshAllChapterUI();
+    };
+    row.querySelector('.chDown').onclick = ()=>{
+      if(i===STATE.chapters.length-1) return;
+      [STATE.chapters[i+1], STATE.chapters[i]] = [STATE.chapters[i], STATE.chapters[i+1]];
+      renderChapterRows(); refreshAllChapterUI();
+    };
+    row.querySelector('.chDel').onclick = ()=>{
+      const used = STATE.bank.some(a=>a.chap===ch.id) || STATE.doc.some(d=>d.chap===ch.id);
+      if(used){ toast('Impossible : ce chapitre contient des articles (banque ou document)'); return; }
+      if(STATE.chapters.length<=1){ toast('Il faut au moins un chapitre'); return; }
+      if(!confirm(`Supprimer le chapitre "${ch.title}" ?`)) return;
+      STATE.chapters = STATE.chapters.filter(c=>c.id!==ch.id);
+      renderChapterRows(); refreshAllChapterUI();
+    };
+    wrap.appendChild(row);
+  });
+}
+function refreshAllChapterUI(){
+  fillChapterSelect(document.getElementById('aiChapterSel'));
+  renderBank(document.getElementById('bankSearch').value);
+  renderDoc();
+}
+document.getElementById('btnManageChapters').onclick = ()=>{
+  renderChapterRows();
+  document.getElementById('modalChapters').classList.add('show');
+};
+document.getElementById('chapClose').onclick = ()=> document.getElementById('modalChapters').classList.remove('show');
+document.getElementById('btnAddChap').onclick = ()=>{
+  let n = 1;
+  while(STATE.chapters.find(c=>c.id===String(n))) n++;
+  STATE.chapters.push({id:String(n), title:'Nouveau chapitre'});
+  renderChapterRows(); refreshAllChapterUI();
+};
+
+/* ===================== IA — GÉNÉRATION ===================== */
+async function callClaude(systemPrompt, userPrompt){
+  const apiKey = await store.get('config:anthropicApiKey');
+  const headers = {
+    "Content-Type":"application/json",
+    "anthropic-version":"2023-06-01"
+  };
+  if(apiKey){
+    headers["x-api-key"] = apiKey;
+    headers["anthropic-dangerous-direct-browser-access"] = "true";
+  }
+  let response;
+  try{
+    response = await fetch("https://api.anthropic.com/v1/messages", {
+      method:"POST",
+      headers,
+      body: JSON.stringify({
+        model:"claude-sonnet-4-6",
+        max_tokens:1600,
+        system: systemPrompt,
+        messages:[{ role:"user", content:userPrompt }]
+      })
+    });
+  }catch(networkErr){
+    if(apiKey){
+      throw new Error("Impossible de joindre l'API Anthropic (réseau bloqué ou clé invalide).");
+    }
+    throw new Error("Impossible de joindre l'IA sans clé API en dehors de Claude.ai. Cliquez sur \"🔑 Clé API\" pour configurer votre propre clé.");
+  }
+  let data;
+  try{ data = await response.json(); }
+  catch(e){ throw new Error("Réponse invalide du serveur (HTTP "+response.status+")"); }
+  if(!response.ok){
+    const msg = (data && data.error && data.error.message) ? data.error.message : ("Erreur HTTP "+response.status);
+    if(!apiKey && (response.status===401 || response.status===403)){
+      throw new Error("Authentification requise hors Claude.ai. Cliquez sur \"🔑 Clé API\" pour configurer votre propre clé Anthropic. ("+msg+")");
+    }
+    throw new Error(msg);
+  }
+  const text = (data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n').trim();
+  if(!text) throw new Error('Réponse vide de l\'IA');
+  return text;
+}
+
+async function callGemini(systemPrompt, userPrompt){
+  const apiKey = await store.get('config:geminiApiKey');
+  if(!apiKey){
+    throw new Error("Clé API Gemini manquante. Cliquez sur \"🔑 Clé API\" pour la configurer (aistudio.google.com → Get API key).");
+  }
+  const model = (await store.get('config:geminiModel')) || 'gemini-2.5-flash';
+  let response;
+  try{
+    response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method:"POST",
+      headers:{ "Content-Type":"application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts:[{ text: systemPrompt }] },
+        contents:[{ role:"user", parts:[{ text: userPrompt }] }],
+        generationConfig:{ maxOutputTokens:1600 }
+      })
+    });
+  }catch(networkErr){
+    throw new Error("Impossible de joindre l'API Gemini (réseau bloqué ou clé invalide).");
+  }
+  let data;
+  try{ data = await response.json(); }
+  catch(e){ throw new Error("Réponse invalide du serveur (HTTP "+response.status+")"); }
+  if(!response.ok){
+    const msg = (data && data.error && data.error.message) ? data.error.message : ("Erreur HTTP "+response.status);
+    throw new Error(msg + (model!=='gemini-2.5-flash' ? " (modèle: "+model+")" : ""));
+  }
+  const cand = data.candidates && data.candidates[0];
+  const text = cand && cand.content && cand.content.parts ? cand.content.parts.map(p=>p.text||'').join('').trim() : '';
+  if(!text) throw new Error('Réponse vide de l\'IA (peut-être bloquée par les filtres de sécurité Gemini)');
+  return text;
+}
+
+async function callAI(systemPrompt, userPrompt){
+  const provider = (await store.get('config:aiProvider')) || 'claude';
+  return provider === 'gemini' ? callGemini(systemPrompt, userPrompt) : callClaude(systemPrompt, userPrompt);
+}
+
+/* ===================== CONFIGURATION IA (fournisseur + clé) ===================== */
+function toggleProviderFields(provider){
+  document.getElementById('providerClaude').style.display = provider==='gemini' ? 'none':'block';
+  document.getElementById('providerGemini').style.display = provider==='gemini' ? 'block':'none';
+}
+document.getElementById('aiProviderSel').addEventListener('change', e=> toggleProviderFields(e.target.value));
+
+document.getElementById('btnApiKey').onclick = async ()=>{
+  const provider = (await store.get('config:aiProvider')) || 'claude';
+  document.getElementById('aiProviderSel').value = provider;
+  toggleProviderFields(provider);
+  document.getElementById('apiKeyInputClaude').value = (await store.get('config:anthropicApiKey')) || '';
+  document.getElementById('apiKeyInputGemini').value = (await store.get('config:geminiApiKey')) || '';
+  document.getElementById('geminiModelInput').value = (await store.get('config:geminiModel')) || '';
+  document.getElementById('modalApiKey').classList.add('show');
+};
+document.getElementById('apiKeyCancel').onclick = ()=> document.getElementById('modalApiKey').classList.remove('show');
+document.getElementById('apiKeySave').onclick = async ()=>{
+  const provider = document.getElementById('aiProviderSel').value;
+  await store.set('config:aiProvider', provider);
+  if(provider==='claude'){
+    const key = document.getElementById('apiKeyInputClaude').value.trim();
+    if(key) await store.set('config:anthropicApiKey', key);
+  } else {
+    const key = document.getElementById('apiKeyInputGemini').value.trim();
+    const model = document.getElementById('geminiModelInput').value.trim();
+    if(key) await store.set('config:geminiApiKey', key);
+    if(model) await store.set('config:geminiModel', model);
+  }
+  document.getElementById('modalApiKey').classList.remove('show');
+  toast('Configuration IA enregistrée (fournisseur : '+(provider==='gemini'?'Gemini':'Claude')+')');
+};
+document.getElementById('apiKeyClear').onclick = async ()=>{
+  const provider = document.getElementById('aiProviderSel').value;
+  if(provider==='claude'){
+    await store.delete('config:anthropicApiKey');
+    document.getElementById('apiKeyInputClaude').value='';
+  } else {
+    await store.delete('config:geminiApiKey');
+    document.getElementById('apiKeyInputGemini').value='';
+  }
+  toast('Clé supprimée pour ce fournisseur');
+};
+
+document.getElementById('btnImportNotesTxt').onclick = ()=> document.getElementById('importNotesFile').click();
+document.getElementById('importNotesFile').addEventListener('change', async (e)=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  try{
+    const text = await file.text();
+    const notesEl = document.getElementById('aiNotes');
+    notesEl.value = notesEl.value ? (notesEl.value + '\n\n' + text) : text;
+    toast('Notes importées depuis '+file.name);
+  }catch(err){ toast('Erreur de lecture du fichier'); }
+  e.target.value = '';
+});
+
+document.getElementById('btnGenerate').onclick = async ()=>{
+  const chap = document.getElementById('aiChapterSel').value;
+  const notes = document.getElementById('aiNotes').value.trim();
+  const statusEl = document.getElementById('aiStatus');
+  const resultEl = document.getElementById('aiResult');
+  const insertBtn = document.getElementById('btnInsertAI');
+  if(!notes){ toast('Ajoutez quelques notes pour ce chapitre'); return; }
+
+  statusEl.style.color='var(--muted)';
+  statusEl.textContent = 'Génération en cours…';
+  resultEl.style.display='none'; insertBtn.style.display='none';
+
+  // Exemples de style : jusqu'à 3 articles du même chapitre depuis la banque
+  const examples = STATE.bank.filter(a=>a.chap===chap).slice(0,3)
+    .map(a=>`--- Exemple (${a.sub} ${a.title}) ---\n${plainTextOf(a.text)}`).join('\n\n');
+
+  const systemPrompt = `Tu es un ingénieur CVC qui rédige des mémoires techniques d'offre pour des appels d'offres de bâtiment (chauffage, ventilation, climatisation).
+Rédige un paragraphe de mémoire technique dans le même style que les exemples fournis : registre technique et normatif, précis, avec chiffres, marques ("ou équivalent") et références normatives quand c'est pertinent. Pas de tournures commerciales ni de superlatifs. N'ajoute pas de titre, ne mets pas de guillemets, rends uniquement le texte du paragraphe, prêt à être inséré tel quel.`;
+
+  const userPrompt = `Chapitre concerné : ${chapterTitle(chap)}\n\nStyle de référence :\n${examples || "(aucun exemple disponible pour ce chapitre)"}\n\nNotes / extrait CCTP à rédiger :\n${notes}`;
+
+  try{
+    const draft = await callAI(systemPrompt, userPrompt);
+    resultEl.value = draft;
+    resultEl.style.display='block';
+    insertBtn.style.display='block';
+    statusEl.style.color='var(--green)';
+    statusEl.textContent = 'Paragraphe généré — relisez avant insertion.';
+  }catch(e){
+    statusEl.style.color='var(--red)';
+    statusEl.textContent = "⚠ " + e.message;
+  }
+};
+
+document.getElementById('btnInsertAI').onclick = ()=>{
+  const text = document.getElementById('aiResult').value.trim();
+  if(!text) return;
+  document.getElementById('iaTitle').value = 'Nouveau paragraphe';
+  document.getElementById('iaSaveToBank').checked = false;
+  document.getElementById('modalInsertAI').classList.add('show');
+};
+document.getElementById('iaCancel').onclick = ()=> document.getElementById('modalInsertAI').classList.remove('show');
+document.getElementById('iaConfirm').onclick = ()=>{
+  const chap = document.getElementById('aiChapterSel').value;
+  const text = document.getElementById('aiResult').value.trim();
+  const title = document.getElementById('iaTitle').value.trim() || 'Nouveau paragraphe';
+  if(!text) return;
+  pushHistory();
+  const existing = STATE.doc.filter(d=>d.chap===chap).length;
+  docCounter++;
+  STATE.doc.push({id:'doc_'+docCounter, bankId:null, chap, sub: chap+'.IA'+(existing+1), title, text, sourceText:text, manuallyEdited:false, images:[]});
+  if(document.getElementById('iaSaveToBank').checked){
+    const existingBank = STATE.bank.filter(a=>a.chap===chap).length;
+    STATE.bank.push({id:'user_'+Date.now(), chap, sub: chap+'.'+(existingBank+1), title, text, tags:''});
+  }
+  renderDoc(); renderBank(document.getElementById('bankSearch').value);
+  document.getElementById('modalInsertAI').classList.remove('show');
+  document.getElementById('aiResult').style.display='none';
+  document.getElementById('btnInsertAI').style.display='none';
+  document.getElementById('aiNotes').value='';
+  document.getElementById('aiStatus').textContent='';
+  toast('Paragraphe inséré dans le document'+(document.getElementById('iaSaveToBank').checked?' et enregistré dans la banque':''));
+};
+
+/* ===================== SAUVEGARDE / CHARGEMENT PROJET ===================== */
+document.getElementById('btnNew').onclick = ()=>{
+  if((STATE.doc.length || STATE.bank.some(a=>a.id.startsWith('user_'))) && !confirm('Créer un nouveau projet vide ? Le document en cours sera perdu s\'il n\'est pas enregistré.')) return;
+  STATE = freshState();
+  docCounter = 0;
+  historyStack = []; redoStack = []; updateHistoryButtons();
+  document.getElementById('projectName').value='';
+  fillChapterSelect(document.getElementById('aiChapterSel'));
+  renderDoc(); renderVars(); renderBank();
+};
+
+function currentPayload(){
+  return {
+    projectName: STATE.projectName, variables: STATE.variables, doc: STATE.doc,
+    chapters: STATE.chapters,
+    customBank: STATE.bank.filter(a=>a.id.startsWith('user_')),
+    savedAt: new Date().toISOString()
+  };
+}
+
+document.getElementById('btnSave').onclick = async ()=>{
+  const name = document.getElementById('projectName').value.trim();
+  if(!name){ toast('Indiquez un nom de projet avant d\'enregistrer'); return; }
+  STATE.projectName = name;
+  const payload = JSON.stringify(currentPayload());
+  const sizeMB = new Blob([payload]).size / (1024*1024);
+  const usingLargeQuota = !!(window.storage) || !!(window.indexedDB);
+  const softLimit = usingLargeQuota ? 80 : 4.5;
+  if(sizeMB > softLimit){
+    const proceed = confirm('Projet volumineux ('+sizeMB.toFixed(1)+' Mo, images incluses). Continuer l\'enregistrement ? (sinon, exportez plutôt en Word ou réduisez les images)');
+    if(!proceed) return;
+  }
+  try{
+    await store.set('memoire:'+name, payload);
+    toast('Projet "'+name+'" enregistré ('+sizeMB.toFixed(2)+' Mo)');
+  }catch(e){
+    toast('Erreur d\'enregistrement : '+e.message);
+  }
+};
+
+function loadProjectData(data){
+  STATE.projectName = data.projectName || '';
+  STATE.variables = data.variables || {};
+  STATE.chapters = (data.chapters && data.chapters.length) ? data.chapters : DEFAULT_CHAPTERS.map(c=>({...c}));
+  STATE.doc = (data.doc || []).map(d=>({
+    sourceText: d.text, manuallyEdited:false, images:[], ...d
+  }));
+  STATE.bank = SEED_BANK.map((a,i)=>({...a, id:'seed_'+i}));
+  if(data.customBank && data.customBank.length){
+    data.customBank.forEach(a=>{ if(!STATE.bank.find(x=>x.id===a.id)) STATE.bank.push(a); });
+  }
+  docCounter = STATE.doc.reduce((m,d)=>{ const n=parseInt((d.id||'').split('_')[1]); return isNaN(n)?m:Math.max(m,n); },0);
+  historyStack = []; redoStack = []; updateHistoryButtons();
+  document.getElementById('projectName').value = STATE.projectName;
+  fillChapterSelect(document.getElementById('aiChapterSel'));
+  renderDoc(); renderVars(); renderBank();
+}
+
+document.getElementById('btnLoad').onclick = async ()=>{
+  const keys = await store.list('memoire:');
+  const listEl = document.getElementById('loadList');
+  listEl.innerHTML = keys.length ? '' : '<div class="hint">Aucun projet enregistré.</div>';
+  for(const k of keys){
+    if(k === 'memoire:__autosave__') continue;
+    const raw = await store.get(k);
+    let data; try{ data = JSON.parse(raw); }catch(e){ continue; }
+    const row = document.createElement('div');
+    row.style.cssText='display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);gap:8px;';
+    row.innerHTML = `<span>${escapeHtml(data.projectName||k)}<br><span class="hint">${data.savedAt ? new Date(data.savedAt).toLocaleString('fr-FR') : ''}</span></span>
+                      <span style="white-space:nowrap;"><button class="btn small openBtn">Ouvrir</button> <button class="btn small dupBtn" title="Charger comme nouveau projet (Enregistrer sous)">Dupliquer</button> <button class="btn small danger delBtn">✕</button></span>`;
+    row.querySelector('.openBtn').onclick = ()=>{
+      if(STATE.doc.length && !confirm('Le document en cours n\'est peut-être pas enregistré. Charger quand même ?')) return;
+      loadProjectData(data);
+      document.getElementById('modalLoad').classList.remove('show');
+      toast('Projet "'+STATE.projectName+'" chargé');
+    };
+    row.querySelector('.dupBtn').onclick = ()=>{
+      if(STATE.doc.length && !confirm('Le document en cours n\'est peut-être pas enregistré. Charger quand même ?')) return;
+      loadProjectData({...data, projectName:''});
+      document.getElementById('modalLoad').classList.remove('show');
+      toast('Projet chargé comme copie — donnez-lui un nom puis "Enregistrer"');
+    };
+    row.querySelector('.delBtn').onclick = async ()=>{
+      if(!confirm('Supprimer définitivement ce projet ?')) return;
+      try{ await store.delete(k); }catch(e){}
+      document.getElementById('btnLoad').click();
+    };
+    listEl.appendChild(row);
+  }
+  document.getElementById('modalLoad').classList.add('show');
+};
+document.getElementById('loadCancel').onclick = ()=> document.getElementById('modalLoad').classList.remove('show');
+
+/* ===================== EXPORT / IMPORT PROJET (.json) ===================== */
+document.getElementById('btnExportProject').onclick = ()=>{
+  const payload = JSON.stringify(currentPayload(), null, 2);
+  const blob = new Blob([payload], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = (STATE.projectName || 'memoire_technique').replace(/[^a-z0-9_\-]+/gi,'_') + '.json';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  toast('Projet exporté en .json (sauvegarde portable)');
+};
+document.getElementById('btnImportProject').onclick = ()=> document.getElementById('importProjectFile').click();
+document.getElementById('importProjectFile').addEventListener('change', async (e)=>{
+  const file = e.target.files[0];
+  e.target.value = '';
+  if(!file) return;
+  try{
+    const text = await file.text();
+    const data = JSON.parse(text);
+    if(!data || !Array.isArray(data.doc)) throw new Error('Fichier de projet invalide');
+    if(STATE.doc.length && !confirm('Le document en cours n\'est peut-être pas enregistré. Importer quand même ?')) return;
+    loadProjectData(data);
+    toast('Projet importé depuis '+file.name);
+  }catch(err){
+    toast('Import impossible : '+err.message);
+  }
+});
+
+/* ===================== EXPORT WORD (.doc compatible) ===================== */
+function buildWordHtml(){
+  const title = STATE.projectName || 'Mémoire technique';
+  const numbering = numberedDocItems();
+  let figureCounter = 0;
+  let chaptersHtml = '';
+  STATE.chapters.forEach(ch=>{
+    const entries = numbering.byChap[ch.id] || [];
+    if(entries.length===0) return;
+    chaptersHtml += `<h1 style="mso-style-name:'heading 1'">${ch.id}. ${escapeHtml(ch.title)}</h1>`;
+    entries.forEach(({item:d, number})=>{
+      chaptersHtml += `<h2 style="mso-style-name:'heading 2'">${number} ${escapeHtml(d.title)}</h2>`;
+      if(d.text) chaptersHtml += `<div class="p">${d.text}</div>`;
+      (d.images||[]).forEach(img=>{
+        figureCounter++;
+        const cap = img.caption ? ' — ' + escapeHtml(img.caption) : '';
+        chaptersHtml += `<div class="figure"><img src="${img.dataUrl}" width="600"><div class="caption">Figure ${figureCounter}${cap}</div></div>`;
+      });
+    });
+  });
+  const tocField = `<!--[if supportFields]><span style='mso-element:field-begin'></span>
+     <span style='mso-spacerun:yes'> </span>TOC \\o "1-2" \\h \\z \\u
+     <span style='mso-element:field-separator'></span><![endif]-->
+     <p class="hint-toc">Sommaire — clic droit puis "Mettre à jour les champs" dans Word pour générer la table des matières.</p>
+     <!--[if supportFields]><span style='mso-element:field-end'></span><![endif]-->`;
+  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head><meta charset="utf-8">
+<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->
+<style>
+  @page { size: 21cm 29.7cm; margin: 2.5cm 2cm;
+    mso-header-margin:1.2cm; mso-footer-margin:1.2cm;
+    mso-header:h1; mso-footer:f1; }
+  div.header{ mso-element:header; font-size:9pt; color:#777; border-bottom:0.5pt solid #ccc; padding-bottom:4pt;}
+  div.footer{ mso-element:footer; font-size:9pt; color:#777; text-align:center; border-top:0.5pt solid #ccc; padding-top:4pt;}
+  body{ font-family: Calibri, Arial, sans-serif; font-size:11pt; color:#1a1a1a; line-height:1.4; }
+  h1{ font-size:16pt; color:#1F4E79; margin-top:26pt; border-bottom:1pt solid #1F4E79; padding-bottom:4pt;}
+  h2{ font-size:12.5pt; color:#2E75B6; margin-top:16pt; }
+  .p{ margin:6pt 0 12pt; text-align:justify; }
+  .hint-toc{ font-size:9pt; color:#888; font-style:italic; }
+  table{ border-collapse:collapse; width:100%; margin:8pt 0; font-size:10pt; }
+  table td, table th{ border:1pt solid #999; padding:4pt 6pt; }
+  .figure{ text-align:center; margin:12pt 0; }
+  .figure img{ max-width:100%; }
+  .figure .caption{ font-size:9.5pt; font-style:italic; color:#555; margin-top:4pt; }
+  .cover{ text-align:center; margin-top:120pt; }
+  .cover h0{ font-size:22pt; font-weight:bold; color:#1F4E79; display:block; }
+  .cover h0b{ font-size:15pt; color:#333; display:block; margin-top:10pt; }
+  .pagebreak{ page-break-before:always; }
+</style></head>
+<body>
+<div style='mso-element:header' id='h1'><p class='header'>${escapeHtml(title)}</p></div>
+<div style='mso-element:footer' id='f1'><p class='footer'>Page <!--[if supportFields]><span style='mso-element:field-begin'></span> PAGE <span style='mso-element:field-end'></span><![endif]--></p></div>
+<div class="cover">
+  <span class="h0" style="font-size:22pt;font-weight:bold;color:#1F4E79;">MÉMOIRE TECHNIQUE</span><br><br>
+  <span style="font-size:15pt;color:#333;">${escapeHtml(title)}</span>
+</div>
+<div class="pagebreak"></div>
+${tocField}
+<div class="pagebreak"></div>
+${chaptersHtml}
+</body></html>`;
+}
+
+function doExportWord(){
+  if(STATE.doc.length===0){ toast('Le document est vide'); return; }
+  const html = buildWordHtml();
+  const blob = new Blob(['﻿', html], { type:'application/msword' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = (STATE.projectName || 'memoire_technique').replace(/[^a-z0-9_\-]+/gi,'_') + '.doc';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  toast('Export Word généré');
+}
+
+document.getElementById('btnExportWord').onclick = ()=>{
+  if(STATE.doc.length===0){ toast('Le document est vide'); return; }
+  const unresolved = findUnresolvedVarTokens();
+  if(unresolved.length){
+    document.getElementById('unresolvedVarsList').innerHTML =
+      unresolved.map(v=>`<code>{{${escapeHtml(v)}}}</code>`).join(', ');
+    document.getElementById('modalConfirmVars').classList.add('show');
+    return;
+  }
+  doExportWord();
+};
+document.getElementById('cvCancel').onclick = ()=> document.getElementById('modalConfirmVars').classList.remove('show');
+document.getElementById('cvConfirm').onclick = ()=>{
+  document.getElementById('modalConfirmVars').classList.remove('show');
+  doExportWord();
+};
+
+/* ===================== IMPRESSION / APERÇU ===================== */
+document.getElementById('btnPrint').onclick = ()=>{
+  if(STATE.doc.length===0){ toast('Le document est vide'); return; }
+  window.print();
+};
+
+/* ===================== PANNEAUX RÉTRACTABLES (mobile / écran étroit) ===================== */
+document.getElementById('btnToggleBank').onclick = ()=>{
+  document.getElementById('colBank').classList.toggle('drawerOpen');
+  document.getElementById('colAI').classList.remove('drawerOpen');
+};
+document.getElementById('btnToggleAI').onclick = ()=>{
+  document.getElementById('colAI').classList.toggle('drawerOpen');
+  document.getElementById('colBank').classList.remove('drawerOpen');
+};
+
+/* ===================== THÈME CLAIR / SOMBRE ===================== */
+function applyTheme(theme){
+  document.documentElement.setAttribute('data-theme', theme);
+  const btn = document.getElementById('btnTheme');
+  btn.textContent = theme === 'light' ? '☀️ Clair' : '🌙 Sombre';
+}
+document.getElementById('btnTheme').onclick = async ()=>{
+  const current = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  const next = current === 'light' ? 'dark' : 'light';
+  applyTheme(next);
+  try{ await store.set('ui:theme', next); }catch(e){}
+};
+
+/* ===================== AUTOSAUVEGARDE ===================== */
+const AUTOSAVE_KEY = 'memoire:__autosave__';
+let autosaveTimer = null;
+function scheduleAutosave(){
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(async ()=>{
+    if(STATE.doc.length===0 && !Object.values(STATE.variables).some(Boolean)) return;
+    try{ await store.set(AUTOSAVE_KEY, JSON.stringify(currentPayload())); }catch(e){}
+  }, 1500);
+}
+setInterval(()=>{ if(STATE.doc.length) scheduleAutosave(); }, 45000);
+document.addEventListener('input', scheduleAutosave, true);
+document.addEventListener('click', scheduleAutosave, true);
+
+async function checkAutosaveOnStartup(){
+  try{
+    const raw = await store.get(AUTOSAVE_KEY);
+    if(!raw) return;
+    const data = JSON.parse(raw);
+    if(!data || !Array.isArray(data.doc) || data.doc.length===0) return;
+    const when = data.savedAt ? new Date(data.savedAt).toLocaleString('fr-FR') : '';
+    if(confirm('Une sauvegarde automatique a été trouvée (dernière modification : '+when+'). Restaurer ce travail ?')){
+      loadProjectData(data);
+      toast('Sauvegarde automatique restaurée');
+    }
+  }catch(e){}
+}
+
+/* ===================== INIT ===================== */
+(async ()=>{
+  let saved = null;
+  try{ saved = await store.get('ui:theme'); }catch(e){}
+  applyTheme(saved === 'light' ? 'light' : 'dark');
+})();
+fillChapterSelect(document.getElementById('aiChapterSel'));
+renderBank();
+renderDoc();
+renderVars();
+updateHistoryButtons();
+checkAutosaveOnStartup();
+
+</script>
+</body>
+</html>
