@@ -1,0 +1,320 @@
+<div id="app">
+
+  <header>
+    <h1>Métré <span>CVC</span> / Plomberie</h1>
+    <div class="hdr-sep"></div>
+    <div class="hdr-info" id="hdrInfo">Aucun plan chargé</div>
+    <div id="autosaveIndicator" style="font-size:10px; color:var(--muted); opacity:0.5; transition:opacity .3s; margin-left:8px;"></div>
+    <div style="flex:1"></div>
+    <button class="small" id="btnUndo" title="Annuler (Ctrl+Z)" disabled>↶ Annuler</button>
+    <button class="small" id="btnRedo" title="Rétablir (Ctrl+Maj+Z)" disabled>↷ Rétablir</button>
+    <div class="hdr-sep"></div>
+    <button class="small" id="btnSave">💾 Enregistrer le projet</button>
+    <button class="small" id="btnLoad">📂 Charger le projet</button>
+    <button class="small primary" id="btnExport">⇩ Exporter vers chiffrage (.xlsx)</button>
+    <button class="small primary" id="btnExportPdf">🖨 Exporter PDF (plans + métrés)</button>
+    <div class="hdr-sep"></div>
+    <button class="small" id="btnShortcuts" title="Raccourcis clavier (?)">❓</button>
+  </header>
+
+  <div id="autosaveBanner" style="display:none; align-items:center; gap:10px; background:#2a1d0d; border-bottom:1px solid #4a3410; color:var(--accent); font-size:12px; padding:7px 14px;">
+    <span id="autosaveBannerText"></span>
+    <button class="small" id="autosaveRestore">Restaurer</button>
+    <button class="small" id="autosaveDismiss">Ignorer</button>
+  </div>
+
+  <div id="workDirBanner" style="display:none; align-items:center; gap:10px; background:#2a1d0d; border-bottom:1px solid #4a3410; color:var(--accent); font-size:12px; padding:7px 14px;">
+    <span id="workDirBannerText"></span>
+    <button class="small" id="workDirReactivate">Réactiver l'accès</button>
+    <button class="small" id="workDirBannerDismiss">Ignorer</button>
+  </div>
+
+  <div class="main-layout">
+
+    <!-- ================= SIDEBAR ================= -->
+    <div class="sidebar">
+
+      <div class="block">
+        <h3>Dossier de travail</h3>
+        <p style="font-size:11px; color:var(--muted); margin:0 0 8px;">Plans importés, sauvegarde de projet et exports enregistrés directement dans ce dossier (sinon, téléchargement classique).</p>
+        <div id="workDirStatus" style="font-size:11.5px; color:var(--muted); margin-bottom:8px;">Aucun dossier choisi.</div>
+        <div class="row">
+          <button class="small" id="btnChooseWorkDir" style="width:100%;">📁 Choisir un dossier…</button>
+          <button class="small danger" id="btnClearWorkDir" style="display:none;">✕</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>Plans (PDF)</h3>
+        <button id="btnImportPlan" style="width:100%; margin-bottom:8px;">+ Importer un plan PDF</button>
+        <input type="file" id="fileInput" accept="application/pdf" multiple style="display:none;">
+        <div id="planList"></div>
+        <div class="page-nav" id="pageNav" style="display:none;">
+          <button class="small" id="btnPrevPage">‹</button>
+          <span id="pageLabel">Page 1/1</span>
+          <button class="small" id="btnNextPage">›</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>Étalonnage du plan (page en cours)</h3>
+        <div id="calibStatus" class="calib-status warn">Non étalonné</div>
+        <button style="width:100%; margin-top:8px;" id="btnCalibMode">📏 Étalonner (2 points)</button>
+      </div>
+
+      <div class="block">
+        <h3>Annotations & étiquettes</h3>
+        <label style="display:flex; align-items:center; gap:6px; font-size:12px; cursor:pointer;">
+          <input type="checkbox" id="chkShowAnnotations" checked> Afficher sur le plan (annotations + étiquettes de mesures)
+        </label>
+      </div>
+
+    </div>
+
+    <!-- ================= CANVAS ================= -->
+    <div class="canvas-area" id="canvasArea">
+      <div class="zoom-bar">
+        <button class="small" id="btnZoomOut">－</button>
+        <button class="small" id="btnZoomReset">100%</button>
+        <button class="small" id="btnZoomIn">＋</button>
+        <span id="zoomLabel" style="align-self:center; color:var(--muted); font-size:11px; padding:0 6px;">100%</span>
+        <button class="small" id="btnTogglePanel" title="Afficher/masquer le panneau de droite pour plus de visibilité sur le plan">◧ Masquer panneau</button>
+      </div>
+      <div class="canvas-wrap" id="canvasWrap" style="display:none;">
+        <canvas id="pdfCanvas"></canvas>
+        <canvas id="overlayCanvas"></canvas>
+      </div>
+      <div class="empty-plan" id="emptyPlan">
+        <div class="big">📐</div>
+        Importez un plan PDF pour commencer le métré.<br>Chaque page peut être étalonnée indépendamment.
+      </div>
+    </div>
+
+    <!-- ================= PANEL DROIT ================= -->
+    <div class="panel-right" id="panelRight">
+      <div class="tabs">
+        <button class="active" data-tab="detail">Détail des mesures</button>
+        <button data-tab="recap">Récapitulatif</button>
+        <button data-tab="annot">Annotations</button>
+      </div>
+      <div class="tab-content" id="tabDetail">
+        <input type="text" id="detailSearchInput" placeholder="🔎 Filtrer par désignation, chapitre ou commentaire…" style="margin:2px 2px 8px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:4px 2px 6px;">
+          <label style="display:flex; align-items:center; gap:5px; font-size:10.5px; color:var(--muted); cursor:pointer;">
+            <input type="checkbox" id="chkCompactDetail"> Masquer les colonnes de détail (Type / Unité)
+          </label>
+          <label style="display:flex; align-items:center; gap:5px; font-size:10.5px; color:var(--muted);">
+            Trier :
+            <select id="detailSortMode" style="font-size:10.5px; padding:2px 4px;">
+              <option value="chapitre">Par chapitre</option>
+              <option value="ordre">Ordre de saisie</option>
+            </select>
+          </label>
+        </div>
+        <table class="mtable" id="detailTable">
+          <thead><tr><th>Type</th><th>Désignation</th><th>Qté</th><th>U.</th><th></th></tr></thead>
+          <tbody id="detailBody"></tbody>
+        </table>
+      </div>
+      <div class="tab-content" id="tabRecap" style="display:none;">
+        <div style="display:flex; align-items:center; justify-content:flex-end; gap:5px; font-size:10.5px; color:var(--muted); padding:2px 2px 8px;">
+          Regrouper par :
+          <select id="recapGroupMode" style="font-size:10.5px; padding:2px 4px;">
+            <option value="chapitre">Chapitre</option>
+            <option value="niveau">Niveau</option>
+          </select>
+        </div>
+        <div id="recapBody"></div>
+      </div>
+      <div class="tab-content" id="tabAnnot" style="display:none;">
+        <div id="annotBody"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ================= PANNEAU FLOTTANT : OUTIL DE MESURE + POSTE EN COURS ================= -->
+  <div class="floating-panel" id="floatingPanel">
+    <div class="floating-panel-header" id="floatingPanelHeader" title="Glisser pour déplacer — double-clic pour repositionner par défaut">
+      <span class="floating-panel-title">⠿ Outil de mesure &amp; poste en cours</span>
+      <span class="floating-panel-collapse" id="floatingPanelCollapse" title="Réduire/déployer">▾</span>
+    </div>
+    <div class="floating-panel-body" id="floatingPanelBody">
+      <div class="tools-grid">
+        <button class="tool-btn" id="toolLin" data-tool="lineaire" title="Raccourci : 1">─ Linéaire <span style="color:var(--muted);">(1)</span><br><span style="color:var(--muted);font-size:10px;">réseaux, gaines</span></button>
+        <button class="tool-btn" id="toolSurf" data-tool="surface" title="Raccourci : 2">▭ Surface <span style="color:var(--muted);">(2)</span><br><span style="color:var(--muted);font-size:10px;">planchers, zones</span></button>
+        <button class="tool-btn" id="toolVol" data-tool="volume" title="Raccourci : 3">▦ Volume <span style="color:var(--muted);">(3)</span><br><span style="color:var(--muted);font-size:10px;">locaux, réservoirs</span></button>
+        <button class="tool-btn" id="toolCnt" data-tool="comptage" title="Raccourci : 4">● Comptage <span style="color:var(--muted);">(4)</span><br><span style="color:var(--muted);font-size:10px;">appareils, symboles</span></button>
+        <button class="tool-btn" id="toolAnnot" data-tool="annotation" title="Raccourci : 5">✎ Annotation <span style="color:var(--muted);">(5)</span><br><span style="color:var(--muted);font-size:10px;">note libre sur le plan</span></button>
+        <button class="tool-btn" id="toolNone" data-tool="none" title="Raccourci : 6">✋ Aucun <span style="color:var(--muted);">(6)</span><br><span style="color:var(--muted);font-size:10px;">navigation / zoom</span></button>
+      </div>
+      <div class="draw-status" id="drawStatus">Sélectionnez un outil pour commencer.</div>
+      <label style="display:flex; align-items:center; gap:6px; font-size:11.5px; cursor:pointer; margin-top:8px;">
+        <input type="checkbox" id="chkSnap" checked> Accrochage aux extrémités des tracés existants
+      </label>
+
+      <hr class="floating-panel-sep">
+
+      <label class="field"><span>Commentaire (optionnel)</span>
+        <input type="text" id="fComment" placeholder="Repère, niveau, remarque...">
+      </label>
+      <label class="field"><span>Chapitre</span>
+        <select id="fChapitre"></select>
+      </label>
+      <label class="field"><span>Désignation</span>
+        <input type="text" id="fDesignation" list="designationsList" placeholder="Ex : Tube acier noir DN25">
+        <datalist id="designationsList"></datalist>
+      </label>
+      <div class="row">
+        <label class="field"><span>Unité</span>
+          <input type="text" id="fUnite" placeholder="ml / m² / u">
+        </label>
+        <label class="field"><span>Coef. chute/perte</span>
+          <input type="number" id="fCoef" value="1.00" step="0.01" min="0">
+        </label>
+      </div>
+      <label class="field"><span>Couleur (facultatif — sinon attribuée automatiquement)</span>
+        <div class="chip-row" id="colorPicker" style="margin-top:2px;"></div>
+      </label>
+      <label class="field"><span>Forme (comptage) — sinon attribuée automatiquement</span>
+        <div class="chip-row" id="shapePicker" style="margin-top:2px;"></div>
+      </label>
+      <label class="field"><span>Épaisseur de trait (linéaire/surface/volume)</span>
+        <input type="number" id="fLineWidth" value="2.5" step="0.5" min="1" max="8">
+      </label>
+      <label class="field" id="hauteurField"><span>Hauteur (m) — pour l'outil Volume</span>
+        <input type="number" id="fHauteur" value="1" step="0.01" min="0" placeholder="Ex : 2.50 (hauteur sous plafond)">
+      </label>
+    </div>
+  </div>
+</div>
+
+<!-- ---------- Modal nouveau chapitre ---------- -->
+<div class="modal-bg" id="modalNewChapitre">
+  <div class="modal">
+    <h3>+ Nouveau chapitre</h3>
+    <label class="field"><span>Nom du chapitre</span>
+      <input type="text" id="newChapitreInput" placeholder="Ex : Désenfumage">
+    </label>
+    <div class="actions">
+      <button id="newChapitreCancel">Annuler</button>
+      <button class="primary" id="newChapitreOk">Ajouter</button>
+    </div>
+  </div>
+</div>
+
+<!-- ---------- Modal annotation ---------- -->
+<div class="modal-bg" id="modalAnnotation">
+  <div class="modal">
+    <h3>✎ Annotation</h3>
+    <p style="font-size:12px; color:var(--muted); margin-top:-6px;">Note libre épinglée à cet endroit du plan.</p>
+    <label class="field"><span>Texte</span>
+      <textarea id="annotText" rows="3" style="width:100%; resize:vertical;"></textarea>
+    </label>
+    <div class="actions">
+      <button id="annotCancel">Annuler</button>
+      <button class="primary" id="annotOk">Valider</button>
+    </div>
+  </div>
+</div>
+
+<!-- ---------- Modal niveau du plan ---------- -->
+<div class="modal-bg" id="modalPlanNiveau">
+  <div class="modal">
+    <h3>🏢 Niveau du plan</h3>
+    <p style="font-size:12px; color:var(--muted); margin-top:-6px;">Ex : RDC, R+1, Sous-sol, Combles… préremplit automatiquement le commentaire de chaque mesure saisie sur ce plan.</p>
+    <label class="field"><span>Niveau</span>
+      <input type="text" id="planNiveauInput" list="niveauxList" placeholder="Ex : R+1">
+      <datalist id="niveauxList"></datalist>
+    </label>
+    <div class="actions">
+      <button id="planNiveauSkip">Passer</button>
+      <button class="primary" id="planNiveauOk">Valider</button>
+    </div>
+  </div>
+</div>
+
+<!-- ---------- Modal étalonnage ---------- -->
+<div class="modal-bg" id="modalCalib">
+  <div class="modal">
+    <h3>📏 Étalonnage</h3>
+    <p style="font-size:12px; color:var(--muted); margin-top:-6px;">Quelle est la longueur réelle du segment tracé ?</p>
+    <label class="field"><span>Longueur réelle (mètres)</span>
+      <input type="number" id="calibDist" step="0.001" min="0" autofocus>
+    </label>
+    <div class="actions">
+      <button id="calibCancel">Annuler</button>
+      <button class="primary" id="calibOk">Valider</button>
+    </div>
+  </div>
+</div>
+
+<!-- ---------- Modal chargement ---------- -->
+<div class="modal-bg" id="modalLoad">
+  <div class="modal">
+    <h3>📂 Charger un projet</h3>
+    <p style="font-size:12px; color:var(--muted); margin-top:-6px;">Sélectionnez un fichier de sauvegarde (.json) exporté depuis cet outil.</p>
+    <input type="file" id="loadFileInput" accept="application/json">
+    <div class="actions">
+      <button id="loadCancel">Annuler</button>
+    </div>
+  </div>
+</div>
+
+<!-- ---------- Modal choix des pages à exporter en PDF ---------- -->
+<div class="modal-bg" id="modalExportPdf">
+  <div class="modal" style="width:420px;">
+    <h3>🖨 Exporter PDF — choix des pages</h3>
+    <p style="font-size:12px; color:var(--muted); margin-top:-6px;">Sélectionnez les pages de plan à inclure (le récapitulatif porte toujours sur le projet entier).</p>
+    <div style="display:flex; gap:8px; margin-bottom:6px;">
+      <button class="small" id="exportPdfSelectAll">Tout cocher</button>
+      <button class="small" id="exportPdfSelectNone">Tout décocher</button>
+    </div>
+    <div id="exportPdfPagesList" style="max-height:260px; overflow-y:auto; border:1px solid var(--border); border-radius:6px; padding:8px;"></div>
+    <div class="actions">
+      <button id="exportPdfCancel">Annuler</button>
+      <button class="primary" id="exportPdfConfirm">🖨 Exporter</button>
+    </div>
+  </div>
+</div>
+
+<!-- ---------- Modal options d'enregistrement du projet ---------- -->
+<div class="modal-bg" id="modalSaveOptions">
+  <div class="modal">
+    <h3>💾 Enregistrer le projet</h3>
+    <p style="font-size:12px; color:var(--muted); margin-top:-6px;">Inclure les plans PDF dans le fichier de sauvegarde ? Le projet devient alors autonome (plus besoin de recharger les PDF), mais le fichier est bien plus volumineux.</p>
+    <div class="actions">
+      <button id="saveOptionsCancel">Annuler</button>
+      <button id="saveWithoutPdf">Sans les PDF (léger)</button>
+      <button class="primary" id="saveWithPdf">Avec les PDF</button>
+    </div>
+  </div>
+</div>
+
+<!-- ---------- Modal aide-mémoire des raccourcis clavier ---------- -->
+<div class="modal-bg" id="modalShortcuts">
+  <div class="modal" style="width:380px;">
+    <h3>❓ Raccourcis clavier</h3>
+    <table class="mtable" style="margin-bottom:4px;">
+      <tbody>
+        <tr><td><kbd>1</kbd>–<kbd>6</kbd></td><td>Outil : Linéaire, Surface, Volume, Comptage, Annotation, Aucun</td></tr>
+        <tr><td><kbd>0</kbd></td><td>Étalonner</td></tr>
+        <tr><td><kbd>Échap</kbd></td><td>Fermer la fenêtre ouverte, ou annuler le tracé/comptage en cours</td></tr>
+        <tr><td><kbd>Entrée</kbd></td><td>Valider une fenêtre d'étalonnage / nouveau chapitre / niveau</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Annuler</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>Z</kbd></td><td>Rétablir</td></tr>
+        <tr><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + molette</td><td>Zoom centré sur le curseur</td></tr>
+        <tr><td>Clic droit</td><td>Terminer un tracé, ou supprimer la mesure visée</td></tr>
+        <tr><td>Tablette</td><td>Glisser à un doigt pour naviguer, pincer pour zoomer, appui long pour terminer/supprimer</td></tr>
+        <tr><td><kbd>?</kbd></td><td>Afficher cette aide</td></tr>
+      </tbody>
+    </table>
+    <div class="actions">
+      <button class="primary" id="shortcutsClose">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="color-popover" id="colorPopover"></div>
+<div class="color-popover" id="measurePopover" style="display:none; flex-direction:column; z-index:110;"></div>

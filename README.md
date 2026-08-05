@@ -1,0 +1,97 @@
+# Métré CVC / Plomberie
+
+Outil de métré (calcul de quantités) à partir de plans PDF pour les lots
+CVC et Plomberie : import de plans, étalonnage page par page, saisie de
+mesures (linéaire, surface, volume, comptage), annotations, puis export
+vers Excel (compatible `chiffrage_cvc.html`) ou PDF (plans annotés + tableaux).
+
+## Utilisation
+
+Le fichier à ouvrir (double-clic, aucune installation, fonctionne hors
+ligne) est **`dist/metre_cvc_plb.html`**. C'est un fichier HTML unique et
+autonome — pratique à copier sur une clé USB ou à emmener sur un chantier
+sans connexion.
+
+## Organisation du dépôt
+
+Le fichier `dist/metre_cvc_plb.html` fait plus de 2 Mo car il embarque ses
+bibliothèques (SheetJS/XLSX, jsPDF, PDF.js + son worker). Pour que le
+projet reste modifiable, le code source est séparé en fichiers normaux
+sous `src/`, et un script d'assemblage reconstruit le fichier unique final :
+
+```
+src/
+  index.html        # gabarit, avec des marqueurs BUILD:INCLUDE
+  body.html          # markup de l'application (barre latérale, canvas, panneau, modales)
+  css/style.css      # styles
+  js/app.js          # logique applicative (état, dessin, tableaux, exports, sauvegarde)
+  vendor/            # bibliothèques tierces, non modifiées
+    xlsx.js
+    jspdf.js
+    pdf.js
+    pdf.worker.js
+scripts/build.js      # assemble src/ -> dist/metre_cvc_plb.html
+dist/metre_cvc_plb.html  # fichier livré, généré — ne pas éditer directement
+```
+
+### Modifier l'application
+
+1. Éditer les fichiers utiles sous `src/` (le plus souvent `src/js/app.js`,
+   `src/css/style.css` ou `src/body.html`).
+2. Reconstruire le fichier final :
+   ```
+   npm run build
+   # ou directement :
+   node scripts/build.js
+   ```
+3. Ouvrir `dist/metre_cvc_plb.html` dans un navigateur pour vérifier.
+
+Le script `scripts/build.js` n'a aucune dépendance (juste `node`), pour
+pouvoir reconstruire le fichier sans installation particulière.
+
+`dist/metre_cvc_plb.html` reste identique bit-à-bit (hors mise en forme
+mineure) au fichier livré à l'origine ; seule l'organisation du code source
+a changé.
+
+## Améliorations apportées
+
+Par rapport à la version initiale (fichier unique de ~2,2 Mo) :
+
+**Fiabilité**
+- Une confirmation est désormais demandée avant de charger un projet
+  (`.json`) ou de restaurer la sauvegarde automatique, si des mesures ou
+  annotations non enregistrées existent déjà — pour éviter d'écraser une
+  saisie en cours par erreur.
+- L'étalonnage refuse maintenant un segment de longueur nulle (les deux
+  points cliqués au même endroit), au lieu d'enregistrer une échelle
+  invalide (division par zéro) qui aurait faussé silencieusement toutes
+  les mesures de la page.
+- Les chapitres ajoutés manuellement (« + Ajouter un chapitre ») sont
+  désormais inclus dans la sauvegarde de projet et l'autosave — ils
+  n'étaient auparavant conservés que s'ils avaient déjà au moins une
+  mesure associée.
+- L'avertissement « zoom limité » (plans au format très grand) ne
+  s'affiche plus qu'une fois par page au lieu de réapparaître à chaque
+  zoom/changement de page.
+
+**Ergonomie**
+- Touche **Échap** : ferme la fenêtre modale ouverte, ou sinon annule le
+  tracé/comptage en cours.
+- Touche **Entrée** : valide directement les fenêtres d'étalonnage et de
+  nouveau chapitre (le champ d'annotation reste inchangé : Entrée y fait
+  un retour à la ligne, comme avant).
+- Une annotation libre peut désormais être sélectionnée directement sur le
+  plan (mode « Aucun ») et déplacée par glisser-déposer, sans repasser par
+  la liste « Annotations » du panneau latéral. Un clic simple dessus ouvre
+  aussi un petit menu Modifier/Supprimer. Fonctionne aussi au doigt sur
+  tablette. Le déplacement est annulable (Ctrl+Z) comme les autres actions.
+- La surbrillance (mesure survolée dans le tableau détail, annotation
+  sélectionnée) utilise maintenant un halo à deux tons — contour sombre et
+  trait vif — au lieu d'un simple halo blanc, qui se fondait dans le décor
+  et devenait invisible sur les plans à fond blanc.
+
+**Qualité de code**
+- Séparation des bibliothèques tierces, du CSS et de la logique
+  applicative en fichiers distincts et lisibles (voir ci-dessus), avec un
+  script d'assemblage pour reconstruire le fichier unique livré.
+- Suppression d'une variable de comptage inutilisée dans le récapitulatif.
