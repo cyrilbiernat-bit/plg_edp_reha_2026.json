@@ -89,6 +89,15 @@ Par rapport à la version initiale (fichier unique de ~2,2 Mo) :
   sélectionnée) utilise maintenant un halo à deux tons — contour sombre et
   trait vif — au lieu d'un simple halo blanc, qui se fondait dans le décor
   et devenait invisible sur les plans à fond blanc.
+- Le choix de couleur (mesures, comptages) passe de 6 à 24 teintes bien
+  réparties, complétées par une pastille « Autre couleur » en dégradé
+  arc-en-ciel qui ouvre le sélecteur chromatique du système — n'importe
+  quelle couleur reste accessible en un clic, en plus des 24 proposées.
+- Le choix de forme des marqueurs de comptage passe de 5 à 10 (cercle,
+  carré, triangle, losange, croix, plus, étoile, pentagone, hexagone,
+  anneau), chacune avec une info-bulle donnant son nom pour lever toute
+  ambiguïté visuelle sur les icônes les plus proches (croix/plus,
+  pentagone/hexagone…).
 
 **Qualité de code**
 - Séparation des bibliothèques tierces, du CSS et de la logique

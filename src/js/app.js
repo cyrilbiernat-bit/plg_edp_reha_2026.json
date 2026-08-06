@@ -1512,9 +1512,15 @@ function colorFor(type){
   return type==='lineaire' ? '#4fc3f7' : type==='surface' ? '#66bb6a' : type==='volume' ? '#ba68c8' : '#ef5350';
 }
 
-// Palette de 6 couleurs au choix pour les comptages et mesures (sélection manuelle
-// dans le panneau "Poste en cours", ou depuis la pastille dans le détail/récapitulatif).
-const COLOR_PALETTE = ['#4fc3f7','#ef5350','#66bb6a','#ffb74d','#ba68c8','#ffd54f'];
+// Palette étendue (24 teintes, vive + soutenue pour chacune des 12 couleurs de base) au choix
+// pour les comptages et mesures (sélection manuelle dans le panneau "Poste en cours", ou depuis
+// la pastille dans le détail/récapitulatif) — complétée par un sélecteur chromatique libre
+// (roue de couleurs du système, via <input type="color">) pour choisir n'importe quelle teinte.
+const COLOR_PALETTE = [
+  '#e64c4c','#ad1f1f', '#e6994c','#ad661f', '#e6e64c','#adad1f', '#99e64c','#66ad1f',
+  '#4ce64c','#1fad1f', '#4ce699','#1fad66', '#4ce6e6','#1fadad', '#4c99e6','#1f66ad',
+  '#4c4ce6','#1f1fad', '#994ce6','#661fad', '#e64ce6','#ad1fad', '#e64c99','#ad1f66'
+];
 function colorForDesignation(designation){
   const key = (designation||'').trim();
   if(!key) return '#8f8f8f';
@@ -1530,10 +1536,17 @@ function applySelectedColor(designation){
   state.designationColors[key] = runtime.selectedColor;
 }
 
-// Formes de marqueur pour le comptage (5 au choix), même logique que les couleurs :
+// Formes de marqueur pour le comptage (10 au choix), même logique que les couleurs :
 // attribution automatique et stable par désignation, sélection manuelle prioritaire.
-const SHAPE_PALETTE = ['circle','square','triangle','diamond','cross'];
-const SHAPE_ICON = {circle:'●', square:'■', triangle:'▲', diamond:'◆', cross:'✕'};
+const SHAPE_PALETTE = ['circle','square','triangle','diamond','cross','plus','star','pentagon','hexagon','ring'];
+const SHAPE_ICON = {circle:'●', square:'■', triangle:'▲', diamond:'◆', cross:'✕', plus:'✚', star:'★', pentagon:'⬠', hexagon:'⬡', ring:'◯'};
+const SHAPE_LABEL = {circle:'Cercle', square:'Carré', triangle:'Triangle', diamond:'Losange', cross:'Croix (X)', plus:'Plus (+)', star:'Étoile', pentagon:'Pentagone', hexagon:'Hexagone', ring:'Anneau'};
+// Pentagone/hexagone : dessinés en CSS (clip-path) plutôt qu'avec un caractère Unicode, dont le
+// glyphe est absent de trop de polices système pour un affichage fiable sur n'importe quel poste.
+function shapeIconHtml(s){
+  if(s==='pentagon' || s==='hexagon') return '<i class="shape-icon shape-icon-'+s+'"></i>';
+  return SHAPE_ICON[s];
+}
 function shapeForDesignation(designation){
   const key = (designation||'').trim();
   if(!key) return 'circle';
@@ -1549,37 +1562,60 @@ function applySelectedShape(designation){
   state.designationShapes[key] = runtime.selectedShape;
 }
 
+// Pastille "Autre couleur…" : un cercle en dégradé arc-en-ciel qui ouvre le sélecteur
+// chromatique natif du système (roue/curseurs de teinte, saturation, luminosité) au clic,
+// pour choisir absolument n'importe quelle couleur au-delà des 24 teintes proposées.
+function customColorSwatchHtml(currentColor){
+  return '<label class="swatch swatch-custom" title="Autre couleur (roue chromatique)…">'+
+    '<input type="color" value="'+(currentColor||'#4fc3f7')+'">'+
+    '</label>';
+}
+
 function renderColorPicker(){
   const wrap = $('#colorPicker'); if(!wrap) return;
-  wrap.innerHTML = COLOR_PALETTE.map(c=>'<span class="swatch" data-color="'+c+'" style="background:'+c+';"></span>').join('');
-  $$('#colorPicker .swatch').forEach(sw=>{
+  wrap.innerHTML = COLOR_PALETTE.map(c=>'<span class="swatch" data-color="'+c+'" style="background:'+c+';"></span>').join('')
+    + customColorSwatchHtml(runtime.selectedColor);
+  $$('#colorPicker .swatch[data-color]').forEach(sw=>{
     sw.addEventListener('click', ()=>{
-      if(runtime.selectedColor === sw.dataset.color){
-        runtime.selectedColor = null; // reclic sur la même couleur = revenir à l'automatique
-      } else {
-        runtime.selectedColor = sw.dataset.color;
-      }
+      // reclic sur la même couleur = revenir à l'automatique
+      runtime.selectedColor = (runtime.selectedColor === sw.dataset.color) ? null : sw.dataset.color;
       $$('#colorPicker .swatch').forEach(s=>s.classList.toggle('active', s.dataset.color===runtime.selectedColor));
     });
+  });
+  const customInput = $('#colorPicker .swatch-custom input');
+  customInput.addEventListener('input', ()=>{
+    runtime.selectedColor = customInput.value;
+    $$('#colorPicker .swatch[data-color]').forEach(s=>s.classList.remove('active'));
+    $('#colorPicker .swatch-custom').classList.add('active');
   });
 }
 
 function openColorPopover(anchorEl, designation){
   const pop = $('#colorPopover');
-  pop.innerHTML = COLOR_PALETTE.map(c=>'<span class="swatch" data-color="'+c+'" style="background:'+c+';"></span>').join('');
+  const key = (designation||'').trim();
+  pop.innerHTML = COLOR_PALETTE.map(c=>'<span class="swatch" data-color="'+c+'" style="background:'+c+';"></span>').join('')
+    + customColorSwatchHtml(colorForDesignation(key));
   const rect = anchorEl.getBoundingClientRect();
   pop.style.left = Math.min(rect.left, window.innerWidth-140)+'px';
   pop.style.top = (rect.bottom+4)+'px';
   pop.style.display = 'flex';
-  $$('#colorPopover .swatch').forEach(sw=>{
+  $$('#colorPopover .swatch[data-color]').forEach(sw=>{
     sw.addEventListener('click', (e)=>{
       e.stopPropagation();
       pushUndoSnapshot();
-      state.designationColors[(designation||'').trim()] = sw.dataset.color;
+      state.designationColors[key] = sw.dataset.color;
       pop.style.display = 'none';
       renderTables(); renderOverlay();
     });
   });
+  $('#colorPopover .swatch-custom input').addEventListener('change', (e)=>{
+    e.stopPropagation();
+    pushUndoSnapshot();
+    state.designationColors[key] = e.target.value;
+    pop.style.display = 'none';
+    renderTables(); renderOverlay();
+  });
+  $('#colorPopover .swatch-custom').addEventListener('click', (e)=>e.stopPropagation());
 }
 document.addEventListener('click', (e)=>{
   if(!e.target.closest('#colorPopover') && !e.target.classList.contains('color-dot') && !e.target.classList.contains('shape-dot')){
@@ -1589,7 +1625,7 @@ document.addEventListener('click', (e)=>{
 
 function renderShapePicker(){
   const wrap = $('#shapePicker'); if(!wrap) return;
-  wrap.innerHTML = SHAPE_PALETTE.map(s=>'<span class="swatch shape-swatch" data-shape="'+s+'">'+SHAPE_ICON[s]+'</span>').join('');
+  wrap.innerHTML = SHAPE_PALETTE.map(s=>'<span class="swatch shape-swatch" data-shape="'+s+'" title="'+SHAPE_LABEL[s]+'">'+shapeIconHtml(s)+'</span>').join('');
   $$('#shapePicker .shape-swatch').forEach(sw=>{
     sw.addEventListener('click', ()=>{
       if(runtime.selectedShape === sw.dataset.shape){
@@ -1604,7 +1640,7 @@ function renderShapePicker(){
 
 function openShapePopover(anchorEl, designation){
   const pop = $('#colorPopover'); // popover réutilisé pour les formes
-  pop.innerHTML = SHAPE_PALETTE.map(s=>'<span class="swatch shape-swatch" data-shape="'+s+'">'+SHAPE_ICON[s]+'</span>').join('');
+  pop.innerHTML = SHAPE_PALETTE.map(s=>'<span class="swatch shape-swatch" data-shape="'+s+'" title="'+SHAPE_LABEL[s]+'">'+shapeIconHtml(s)+'</span>').join('');
   const rect = anchorEl.getBoundingClientRect();
   pop.style.left = Math.min(rect.left, window.innerWidth-140)+'px';
   pop.style.top = (rect.bottom+4)+'px';
@@ -1683,14 +1719,56 @@ function drawAnnotationHighlight(ctx, ann){
   drawTwoToneHalo(ctx, ()=>{ ctx.beginPath(); ctx.arc(c.x, c.y, 10, 0, Math.PI*2); }, 2.5);
 }
 
+// Sommets d'un polygone régulier à N côtés (pointe vers le haut), centré sur (cx,cy).
+function regularPolygonPoints(cx, cy, r, sides){
+  const pts = [];
+  for(let i=0;i<sides;i++){
+    const angle = -Math.PI/2 + i*2*Math.PI/sides;
+    pts.push({ x: cx + r*Math.cos(angle), y: cy + r*Math.sin(angle) });
+  }
+  return pts;
+}
+// Sommets d'une étoile à N branches (alterne rayon extérieur/intérieur).
+function starPoints(cx, cy, rOuter, rInner, spikes){
+  const pts = [];
+  let angle = -Math.PI/2;
+  const step = Math.PI/spikes;
+  for(let i=0;i<spikes;i++){
+    pts.push({ x: cx + rOuter*Math.cos(angle), y: cy + rOuter*Math.sin(angle) });
+    angle += step;
+    pts.push({ x: cx + rInner*Math.cos(angle), y: cy + rInner*Math.sin(angle) });
+    angle += step;
+  }
+  return pts;
+}
+function pathThroughPoints(ctx, pts){
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.closePath();
+}
+
 function drawMarker(ctx, pt, shape, color){
   const r = 7;
+  ctx.setLineDash([]);
   if(shape==='cross'){
-    ctx.strokeStyle = color; ctx.lineWidth = 3.5; ctx.setLineDash([]);
+    ctx.strokeStyle = color; ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(pt.x-r, pt.y-r); ctx.lineTo(pt.x+r, pt.y+r);
     ctx.moveTo(pt.x+r, pt.y-r); ctx.lineTo(pt.x-r, pt.y+r);
     ctx.stroke();
+    return;
+  }
+  if(shape==='plus'){
+    ctx.strokeStyle = color; ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(pt.x-r, pt.y); ctx.lineTo(pt.x+r, pt.y);
+    ctx.moveTo(pt.x, pt.y-r); ctx.lineTo(pt.x, pt.y+r);
+    ctx.stroke();
+    return;
+  }
+  if(shape==='ring'){
+    ctx.strokeStyle = color; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, r, 0, Math.PI*2); ctx.stroke();
     return;
   }
   ctx.beginPath();
@@ -1700,11 +1778,17 @@ function drawMarker(ctx, pt, shape, color){
     ctx.moveTo(pt.x, pt.y-r); ctx.lineTo(pt.x+r, pt.y+r*0.8); ctx.lineTo(pt.x-r, pt.y+r*0.8); ctx.closePath();
   } else if(shape==='diamond'){
     ctx.moveTo(pt.x, pt.y-r); ctx.lineTo(pt.x+r, pt.y); ctx.lineTo(pt.x, pt.y+r); ctx.lineTo(pt.x-r, pt.y); ctx.closePath();
+  } else if(shape==='pentagon'){
+    pathThroughPoints(ctx, regularPolygonPoints(pt.x, pt.y, r*1.05, 5));
+  } else if(shape==='hexagon'){
+    pathThroughPoints(ctx, regularPolygonPoints(pt.x, pt.y, r, 6));
+  } else if(shape==='star'){
+    pathThroughPoints(ctx, starPoints(pt.x, pt.y, r*1.15, r*0.48, 5));
   } else {
     ctx.arc(pt.x, pt.y, r, 0, Math.PI*2); // circle par défaut
   }
   ctx.fillStyle = color; ctx.fill();
-  ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5; ctx.setLineDash([]);
+  ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5;
   ctx.stroke();
 }
 
@@ -1734,7 +1818,7 @@ function buildMeasureRowHtml(m, seq){
   const badge = m.type==='lineaire' ? '<span class="badge lin">LIN</span>' : m.type==='surface' ? '<span class="badge surf">SURF</span>' : m.type==='volume' ? '<span class="badge vol">VOL</span>' : '<span class="badge cnt">CPT</span>';
   const effQty = m.qty*m.coef;
   const dot = '<span class="color-dot" data-designation="'+escapeAttr(m.designation)+'" style="background:'+colorForDesignation(m.designation)+';"></span>';
-  const shapeDot = m.type==='comptage' ? '<span class="shape-dot" data-designation="'+escapeAttr(m.designation)+'" title="Modifier la forme" style="cursor:pointer;margin-right:3px;">'+SHAPE_ICON[shapeForDesignation(m.designation)]+'</span>' : '';
+  const shapeDot = m.type==='comptage' ? '<span class="shape-dot" data-designation="'+escapeAttr(m.designation)+'" title="Modifier la forme ('+SHAPE_LABEL[shapeForDesignation(m.designation)]+')" style="cursor:pointer;margin-right:3px;">'+shapeIconHtml(shapeForDesignation(m.designation))+'</span>' : '';
   const commentLine = m.comment
     ? '<br><span class="comment-text" data-id="'+m.id+'" style="color:var(--muted);font-size:10px;">'+escapeHtml(m.comment)+'</span> <span class="mini-edit-comment" data-id="'+m.id+'" title="Modifier le commentaire" style="cursor:pointer;font-size:10px;">✎</span>'
     : '<br><span class="mini-edit-comment" data-id="'+m.id+'" title="Ajouter un commentaire" style="cursor:pointer;color:var(--muted);font-size:10px;">+ commentaire</span>';

@@ -146,7 +146,14 @@ table.mtable.compact-detail th:nth-child(4), table.mtable.compact-detail td:nth-
 .swatch{width:22px; height:22px; border-radius:50%; cursor:pointer; border:2px solid #3a3a3a; display:inline-block;}
 .swatch:hover{border-color:#888;}
 .swatch.active{border-color:#fff; box-shadow:0 0 0 2px var(--accent);}
-.shape-swatch{background:var(--panel2); border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:13px; color:var(--text);}
+.shape-swatch{width:26px; height:26px; background:var(--panel2); border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:15px; color:var(--text);}
+.color-popover .shape-swatch{width:22px; height:22px; font-size:13px;}
+.shape-icon{display:inline-block; width:13px; height:13px; background:currentColor;}
+.shape-icon-pentagon{clip-path:polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%);}
+.shape-icon-hexagon{clip-path:polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0% 50%);}
+.color-popover .shape-icon{width:11px; height:11px;}
+.swatch-custom{position:relative; overflow:hidden; background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);}
+.swatch-custom input[type=color]{position:absolute; inset:-4px; width:calc(100% + 8px); height:calc(100% + 8px); opacity:0; cursor:pointer; border:none; padding:0;}
 .color-popover{
   position:fixed; display:none; gap:6px; padding:7px; background:#222; border:1px solid var(--border);
   border-radius:7px; box-shadow:0 6px 18px #000a; z-index:100;
