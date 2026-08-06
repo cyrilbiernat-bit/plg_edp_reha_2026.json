@@ -44,6 +44,28 @@ input[type=text], input[type=number], select, textarea{
   padding:6px 7px; border-radius:4px; font-size:12.5px;
 }
 input:focus, select:focus, textarea:focus{outline:none; border-color:var(--accent);}
+.line-width-row{display:flex; align-items:center; gap:10px;}
+input[type=range]{
+  flex:1; -webkit-appearance:none; appearance:none; background:transparent; padding:0; height:18px;
+}
+input[type=range]::-webkit-slider-runnable-track{
+  height:4px; border-radius:2px; background:#3a3a3a;
+}
+input[type=range]::-moz-range-track{
+  height:4px; border-radius:2px; background:#3a3a3a;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none; margin-top:-7px; width:18px; height:18px; border-radius:50%;
+  background:var(--accent); border:2px solid #1a1200; cursor:pointer;
+}
+input[type=range]::-moz-range-thumb{
+  width:18px; height:18px; border-radius:50%; background:var(--accent); border:2px solid #1a1200; cursor:pointer;
+}
+input[type=range]:focus{outline:none;}
+input[type=range]:focus::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--accent-dim);}
+.line-width-preview{
+  flex-shrink:0; width:34px; height:0; border-top:2.5px solid var(--text); border-radius:2px;
+}
 button{
   cursor:pointer; border:1px solid #3a3a3a; background:#232323; color:var(--text);
   padding:7px 10px; border-radius:4px; font-size:12.5px;

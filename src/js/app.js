@@ -1230,6 +1230,16 @@ $('#recapGroupMode').addEventListener('change', ()=>{ renderRecap(); });
 
 $('#chkSnap').addEventListener('change', (e)=>{ runtime.snapEnabled = e.target.checked; });
 
+// Curseur d'épaisseur de trait : valeur numérique et aperçu (barre) mis à jour en direct pendant
+// le glisser, pour voir l'effet du réglage sans avoir à taper une valeur.
+function updateLineWidthPreview(){
+  const w = parseFloat($('#fLineWidth').value) || 2.5;
+  $('#fLineWidthValue').textContent = w.toFixed(1).replace(/\.0$/, '');
+  $('#fLineWidthPreview').style.borderTopWidth = w+'px';
+}
+$('#fLineWidth').addEventListener('input', updateLineWidthPreview);
+updateLineWidthPreview();
+
 function renderAnnotationsList(){
   const wrap = $('#annotBody'); if(!wrap) return;
   wrap.innerHTML = '';

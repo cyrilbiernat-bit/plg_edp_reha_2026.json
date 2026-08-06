@@ -518,6 +518,28 @@ input[type=text], input[type=number], select, textarea{
   padding:6px 7px; border-radius:4px; font-size:12.5px;
 }
 input:focus, select:focus, textarea:focus{outline:none; border-color:var(--accent);}
+.line-width-row{display:flex; align-items:center; gap:10px;}
+input[type=range]{
+  flex:1; -webkit-appearance:none; appearance:none; background:transparent; padding:0; height:18px;
+}
+input[type=range]::-webkit-slider-runnable-track{
+  height:4px; border-radius:2px; background:#3a3a3a;
+}
+input[type=range]::-moz-range-track{
+  height:4px; border-radius:2px; background:#3a3a3a;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none; margin-top:-7px; width:18px; height:18px; border-radius:50%;
+  background:var(--accent); border:2px solid #1a1200; cursor:pointer;
+}
+input[type=range]::-moz-range-thumb{
+  width:18px; height:18px; border-radius:50%; background:var(--accent); border:2px solid #1a1200; cursor:pointer;
+}
+input[type=range]:focus{outline:none;}
+input[type=range]:focus::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--accent-dim);}
+.line-width-preview{
+  flex-shrink:0; width:34px; height:0; border-top:2.5px solid var(--text); border-radius:2px;
+}
 button{
   cursor:pointer; border:1px solid #3a3a3a; background:#232323; color:var(--text);
   padding:7px 10px; border-radius:4px; font-size:12.5px;
@@ -878,8 +900,11 @@ kbd{
       <label class="field"><span>Forme (comptage) — sinon attribuée automatiquement</span>
         <div class="chip-row" id="shapePicker" style="margin-top:2px;"></div>
       </label>
-      <label class="field"><span>Épaisseur de trait (linéaire/surface/volume)</span>
-        <input type="number" id="fLineWidth" value="2.5" step="0.5" min="1" max="8">
+      <label class="field"><span>Épaisseur de trait (linéaire/surface/volume) — <b id="fLineWidthValue">2.5</b> px</span>
+        <div class="line-width-row">
+          <input type="range" id="fLineWidth" value="2.5" step="0.5" min="1" max="8">
+          <span class="line-width-preview" id="fLineWidthPreview"></span>
+        </div>
       </label>
       <label class="field" id="hauteurField"><span>Hauteur (m) — pour l'outil Volume</span>
         <input type="number" id="fHauteur" value="1" step="0.01" min="0" placeholder="Ex : 2.50 (hauteur sous plafond)">
@@ -2250,6 +2275,16 @@ $('#detailSearchInput').addEventListener('input', ()=>{ renderDetail(); });
 $('#recapGroupMode').addEventListener('change', ()=>{ renderRecap(); });
 
 $('#chkSnap').addEventListener('change', (e)=>{ runtime.snapEnabled = e.target.checked; });
+
+// Curseur d'épaisseur de trait : valeur numérique et aperçu (barre) mis à jour en direct pendant
+// le glisser, pour voir l'effet du réglage sans avoir à taper une valeur.
+function updateLineWidthPreview(){
+  const w = parseFloat($('#fLineWidth').value) || 2.5;
+  $('#fLineWidthValue').textContent = w.toFixed(1).replace(/\.0$/, '');
+  $('#fLineWidthPreview').style.borderTopWidth = w+'px';
+}
+$('#fLineWidth').addEventListener('input', updateLineWidthPreview);
+updateLineWidthPreview();
 
 function renderAnnotationsList(){
   const wrap = $('#annotBody'); if(!wrap) return;

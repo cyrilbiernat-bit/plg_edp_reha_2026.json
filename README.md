@@ -103,6 +103,9 @@ Par rapport à la version initiale (fichier unique de ~2,2 Mo) :
   anneau), chacune avec une info-bulle donnant son nom pour lever toute
   ambiguïté visuelle sur les icônes les plus proches (croix/plus,
   pentagone/hexagone…).
+- L'épaisseur de trait (linéaire/surface/volume) se règle maintenant par
+  un curseur à glisser, avec la valeur affichée en direct et un aperçu du
+  trait obtenu, au lieu de devoir saisir une valeur numérique.
 
 **Qualité de code**
 - Séparation des bibliothèques tierces, du CSS et de la logique
