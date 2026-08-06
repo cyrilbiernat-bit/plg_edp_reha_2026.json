@@ -14,6 +14,7 @@ const state = {
   designationShapes: {}, // désignation -> forme du marqueur de comptage, assignée automatiquement et stable
   designationCoefs: {},  // désignation -> dernier coefficient de chute/perte utilisé, repris automatiquement
   favoriteDesignations: {}, // désignation -> true si marquée favorite (rappel rapide en un clic)
+  presets: [],           // {id, name, designation, unite, coef} — modèles de poste nommés, rappelables en un clic
   niveauHauteurs: {},    // niveau -> dernière hauteur sous plafond utilisée sur ce niveau (outil Volume), reprise automatiquement
   chapterEnabled: {},    // chapitre -> false si désactivé (masqué des tableaux/plan) ; absent = activé
   chapterLocked: {},     // chapitre -> true si verrouillé (protégé contre édition/suppression)
@@ -1930,6 +1931,7 @@ function renderTables(){
   renderDesignationSelect();
   renderChapitreSelect();
   renderFavoritesRow();
+  renderPresetsRow();
   scheduleAutosave();
 }
 
@@ -1942,7 +1944,8 @@ function buildMeasureRowHtml(m, seq){
   const lockMark = locked ? '<span title="Chapitre verrouillé — protégé contre modification/suppression" style="margin-right:3px;">🔒</span>' : '';
   const editIcon = locked ? '' : ' <span class="mini-edit" data-id="'+m.id+'" title="Modifier la désignation">✎</span>';
   const favActive = isFavoriteDesignation(m.designation);
-  const starIcon = ' <span class="mini-star" data-designation="'+escapeAttr(m.designation)+'" title="'+(favActive?'Retirer des favoris':'Ajouter aux favoris')+'" style="cursor:pointer;font-size:11px;color:'+(favActive?'var(--accent)':'var(--muted)')+';">'+(favActive?'★':'☆')+'</span>';
+  const starIcon = ' <span class="mini-star" data-designation="'+escapeAttr(m.designation)+'" title="'+(favActive?'Retirer des favoris':'Ajouter aux favoris')+'" style="cursor:pointer;font-size:11px;color:'+(favActive?'var(--accent)':'var(--muted)')+';">'+(favActive?'★':'☆')+'</span>'+
+    ' <span class="mini-fit" data-designation="'+escapeAttr(m.designation)+'" title="Cadrer la vue sur toutes les mesures de cette désignation" style="cursor:pointer;font-size:11px;color:var(--muted);">🎯</span>';
   const commentLine = locked
     ? (m.comment ? '<br><span style="color:var(--muted);font-size:10px;">'+escapeHtml(m.comment)+'</span>' : '')
     : (m.comment
@@ -1972,7 +1975,7 @@ function attachRowHoverHighlight(tr, m){
   });
   tr.style.cursor = 'pointer';
   tr.addEventListener('click', (e)=>{
-    if(e.target.closest('.mini-edit, .mini-del, .mini-edit-comment, .color-dot, .shape-dot, .mini-star, input')) return;
+    if(e.target.closest('.mini-edit, .mini-del, .mini-edit-comment, .color-dot, .shape-dot, .mini-star, .mini-fit, input')) return;
     goToMeasure(m);
   });
 }
@@ -2004,6 +2007,52 @@ function centerViewOnMeasure(m){
   const area = $('#canvasArea');
   area.scrollLeft = Math.max(0, c.x - area.clientWidth/2);
   area.scrollTop = Math.max(0, c.y - area.clientHeight/2);
+}
+
+// Cadre la vue sur un ensemble de mesures (toutes celles d'un chapitre, ou toutes celles d'une
+// désignation) : bascule sur le plan/page de la première d'entre elles si besoin, dézoome si
+// nécessaire pour que l'ensemble tienne dans la zone visible (jamais de zoom avant automatique,
+// pour ne pas surprendre), puis centre la vue sur leur boîte englobante.
+async function fitViewToMeasures(measures, label){
+  if(!measures.length){ toast('Aucune mesure trouvée pour « '+label+' ».'); return; }
+  const target = measures[0];
+  if(state.activePlanId !== target.planId){
+    if(!state.plans.some(p=>p.id===target.planId)){ toast('Le plan concerné n’est pas chargé.'); return; }
+    state.activePlanId = target.planId;
+    renderPlanList();
+  }
+  const plan = getActivePlan(); if(!plan) return;
+  if(plan.currentPage !== target.page) plan.currentPage = target.page;
+  await renderActivePage();
+  applyActivePlanContext();
+
+  const group = measures.filter(m=>m.planId===plan.id && m.page===plan.currentPage);
+  if(!group.length) return;
+
+  let minX=Infinity, minY=Infinity, maxX=-Infinity, maxY=-Infinity;
+  group.forEach(m=>m.points.forEach(pt=>{
+    minX=Math.min(minX,pt.x); minY=Math.min(minY,pt.y);
+    maxX=Math.max(maxX,pt.x); maxY=Math.max(maxY,pt.y);
+  }));
+  const bboxW = maxX-minX, bboxH = maxY-minY;
+  const area = $('#canvasArea');
+  const marginPx = 60;
+  const availW = Math.max(100, area.clientWidth - marginPx*2);
+  const availH = Math.max(100, area.clientHeight - marginPx*2);
+
+  if(bboxW>0 && bboxH>0){
+    const neededScale = Math.min(availW/bboxW, availH/bboxH);
+    if(neededScale < runtime.renderScale){
+      runtime.renderScale = Math.max(0.3, neededScale);
+      $('#zoomLabel').textContent = Math.round(runtime.renderScale/1.3*100)+'%';
+      await renderActivePage();
+    }
+  }
+
+  const centerCanvas = pdfToCanvas((minX+maxX)/2, (minY+maxY)/2);
+  area.scrollLeft = Math.max(0, centerCanvas.x - area.clientWidth/2);
+  area.scrollTop = Math.max(0, centerCanvas.y - area.clientHeight/2);
+  toast('Vue cadrée sur « '+label+' » ('+group.length+' mesure(s)).');
 }
 
 // Filtre texte du tableau détail : insensible aux accents et à la casse, sur désignation,
@@ -2050,6 +2099,7 @@ function renderDetail(){
         '<td colspan="5">'+
         '<span class="chap-toggle2" data-chap="'+escapeAttr(chap)+'" title="'+(isChapterEnabled(chap)?'Désactiver':'Réactiver')+' ce chapitre (masquer ses mesures)" style="cursor:pointer;margin-right:4px;">●</span>'+
         '<span class="chap-lock-toggle" data-chap="'+escapeAttr(chap)+'" title="'+(chapLocked?'Déverrouiller':'Verrouiller')+' ce chapitre (protège ses mesures contre modification/suppression)" style="cursor:pointer;margin-right:4px;">'+(chapLocked?'🔒':'🔓')+'</span>'+
+        '<span class="chap-fit" data-chap="'+escapeAttr(chap)+'" title="Cadrer la vue sur toutes les mesures de ce chapitre" style="cursor:pointer;margin-right:4px;">🎯</span>'+
         '<span class="chap-text" data-chap="'+escapeAttr(chap)+'">'+escapeHtml(chap)+'</span> '+
         (chapLocked ? '' : '<span class="mini-edit-chap" data-chap="'+escapeAttr(chap)+'" title="Modifier le nom du chapitre" style="cursor:pointer;font-size:10px;">✎</span>')+
         '</td>';
@@ -2068,6 +2118,13 @@ function renderDetail(){
       toggleFavoriteDesignation(el.dataset.designation);
       renderDetail();
       renderFavoritesRow();
+    });
+  });
+  $$('#detailBody .mini-fit').forEach(el=>{
+    el.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      const designation = el.dataset.designation;
+      fitViewToMeasures(state.measures.filter(m=>m.designation===designation), designation);
     });
   });
   $$('#detailBody .mini-edit-comment').forEach(el=>{
@@ -2180,6 +2237,13 @@ function renderDetail(){
       toggleChapterLocked(el.dataset.chap);
       if(locked===false) selectedMeasureIds.forEach(id=>{ const m=state.measures.find(x=>x.id===id); if(m && m.chapitre===el.dataset.chap) selectedMeasureIds.delete(id); });
       renderTables(); renderOverlay();
+    });
+  });
+  $$('#detailBody .chap-fit').forEach(el=>{
+    el.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      const chap = el.dataset.chap;
+      fitViewToMeasures(state.measures.filter(m=>m.chapitre===chap), chap);
     });
   });
   $$('#detailBody .row-select').forEach(el=>{
@@ -2365,6 +2429,56 @@ function renderFavoritesRow(){
 }
 
 // ============================================================
+// MODÈLES DE POSTE — contrairement aux favoris (qui ne rappellent que la désignation), un
+// modèle mémorise aussi l'unité et le coefficient sous un nom choisi : utile quand une même
+// désignation de base (ex. "Tube") s'utilise avec plusieurs diamètres/coefficients différents.
+// Non suivi par Annuler/Rétablir, comme les favoris.
+// ============================================================
+function applyPreset(p){
+  const field = $('#fDesignation');
+  field.value = p.designation;
+  field.dispatchEvent(new Event('input', {bubbles:true}));
+  $('#fUnite').value = p.unite;
+  $('#fCoef').value = p.coef;
+  toast('Modèle « '+p.name+' » appliqué.');
+}
+function renderPresetsRow(){
+  const field = $('#presetsField'), wrap = $('#presetsPicker');
+  if(!field || !wrap) return;
+  if(!state.presets.length){ field.style.display = 'none'; return; }
+  field.style.display = 'block';
+  wrap.innerHTML = state.presets.map(p=>
+    '<span class="chip preset-chip" data-id="'+p.id+'" title="'+escapeAttr(p.designation+' — '+p.unite+' — coef '+p.coef)+'">'+escapeHtml(p.name)+
+    '<span class="chip-toggle" data-id="'+p.id+'" title="Supprimer ce modèle">✕</span></span>'
+  ).join('');
+  $$('#presetsPicker .preset-chip').forEach(chip=>{
+    chip.addEventListener('click', (e)=>{
+      if(e.target.classList.contains('chip-toggle')) return;
+      const p = state.presets.find(x=>x.id===chip.dataset.id);
+      if(p) applyPreset(p);
+    });
+  });
+  $$('#presetsPicker .chip-toggle').forEach(del=>{
+    del.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      state.presets = state.presets.filter(x=>x.id!==del.dataset.id);
+      renderPresetsRow();
+    });
+  });
+}
+$('#btnSavePreset').addEventListener('click', ()=>{
+  const designation = ($('#fDesignation').value||'').trim();
+  if(!designation){ toast('Indiquez une désignation avant d’enregistrer un modèle.'); return; }
+  const unite = ($('#fUnite').value||'').trim();
+  const coef = parseFloat($('#fCoef').value) || 1;
+  const name = (prompt('Nom du modèle de poste :', designation)||'').trim();
+  if(!name) return;
+  state.presets.push({ id: uid(), name, designation, unite, coef });
+  renderPresetsRow();
+  toast('Modèle « '+name+' » enregistré.');
+});
+
+// ============================================================
 // CHAPITRES DE BASE (catalogue CVC/plomberie) — liste déroulante
 // ============================================================
 const BASE_CHAPTERS = [
@@ -2434,9 +2548,9 @@ $('#newChapitreOk').addEventListener('click', ()=>{
 // EXPORT EXCEL (compatible import "Désignations" de chiffrage_cvc.html)
 // ============================================================
 $('#btnExport').addEventListener('click', async ()=>{
-  const chapMap = groupRecap(false);
+  const chapMap = groupRecap(true);
   const chaps = Object.keys(chapMap);
-  if(!chaps.length){ toast('Aucune mesure à exporter.'); return; }
+  if(!chaps.length){ toast('Aucune mesure à exporter (chapitres tous masqués ?).'); return; }
 
   const aoa = [['Désignation','Unité','Quantité']];
   chaps.forEach(chap=>{
@@ -2448,9 +2562,10 @@ $('#btnExport').addEventListener('click', async ()=>{
   const wsRecap = XLSX.utils.aoa_to_sheet(aoa);
   wsRecap['!cols'] = [{wch:45},{wch:8},{wch:12}];
 
-  // Feuille détail (traçabilité par mesure individuelle)
+  // Feuille détail (traçabilité par mesure individuelle) — les chapitres masqués (désactivés)
+  // sont exclus, comme du récapitulatif ci-dessus et de l'export PDF.
   const detAoa = [['Chapitre','Désignation','Type','Plan','Niveau','Page','Hauteur (m)','Qté brute','Qté effective (coef. inclus)','Unité','Étalonné','Commentaire']];
-  state.measures.forEach(m=>{
+  state.measures.filter(m=>isChapterEnabled(m.chapitre)).forEach(m=>{
     detAoa.push([m.chapitre, m.designation, m.type, m.planName, niveauForMeasure(m), m.page, m.hauteur||'',
       Math.round(m.qty*1000)/1000, Math.round(m.qty*m.coef*1000)/1000, m.unit, m.calibrated?'Oui':'Non', m.comment||'']);
   });
@@ -2690,6 +2805,7 @@ function buildSaveData(){
     designationShapes: state.designationShapes,
     designationCoefs: state.designationCoefs,
     favoriteDesignations: state.favoriteDesignations,
+    presets: state.presets,
     niveauHauteurs: state.niveauHauteurs,
     chapterEnabled: state.chapterEnabled,
     chapterLocked: state.chapterLocked,
@@ -2720,6 +2836,7 @@ async function applySaveData(data){
   state.designationShapes = data.designationShapes || {};
   state.designationCoefs = data.designationCoefs || {};
   state.favoriteDesignations = data.favoriteDesignations || {};
+  state.presets = data.presets || [];
   state.niveauHauteurs = data.niveauHauteurs || {};
   state.chapterEnabled = data.chapterEnabled || {};
   state.chapterLocked = data.chapterLocked || {};
@@ -2763,6 +2880,80 @@ async function applySaveData(data){
   applyActivePlanContext();
   renderTables(); renderOverlay(); renderChapitreSelect();
 }
+
+// Ajoute un projet exporté (.json) au projet en cours, sans rien écraser — utile quand plusieurs
+// personnes mesurent des zones différentes du même chantier et doivent recombiner leurs fichiers.
+// Les ids de mesures/annotations sont régénérés pour éviter toute collision avec la session en
+// cours ; les plans sont rattachés à un plan déjà chargé de même nom, sinon mis en attente de
+// réimport (même mécanisme que le rechargement normal d'un projet). Les réglages globaux
+// (couleurs, formes, favoris, coefficients, chapitres activés/verrouillés…) ne sont complétés
+// qu'avec les clés absentes côté session en cours, pour ne jamais écraser un réglage déjà fait.
+async function mergeSaveData(data){
+  pushUndoSnapshot('Fusion de projet');
+  const planIdMap = {};
+  let pendingAdded = 0;
+  const planFiles = data.planFiles || {};
+  for(const saved of (data.plans||[])){
+    const existing = state.plans.find(p=>p.name===saved.name);
+    if(existing){
+      planIdMap[saved.id] = existing.id;
+      continue;
+    }
+    if(planFiles[saved.id]){
+      try{
+        const buf = base64ToArrayBuffer(planFiles[saved.id]);
+        const doc = await pdfjsLib.getDocument({data: buf.slice(0)}).promise;
+        const newId = uid();
+        runtime.pdfDocs[newId] = doc;
+        runtime.pdfBytes[newId] = buf;
+        state.plans.push({ id:newId, name: saved.name, numPages: doc.numPages, currentPage:1, calib: saved.calib || {}, niveau: saved.niveau || '' });
+        planIdMap[saved.id] = newId;
+        continue;
+      }catch(err){ console.error('Impossible de recharger le plan embarqué', saved.name, err); }
+    }
+    const newId = uid();
+    planIdMap[saved.id] = newId;
+    state.pendingPlanLinks.push({ oldId: newId, name: saved.name, calib: saved.calib || {}, niveau: saved.niveau || '' });
+    pendingAdded++;
+  }
+
+  const mergedMeasures = (data.measures||[]).map(m=>({ ...m, id: uid(), planId: planIdMap[m.planId] || m.planId }));
+  const mergedAnnotations = (data.annotations||[]).map(a=>({ ...a, id: uid(), planId: planIdMap[a.planId] || a.planId }));
+  state.measures = state.measures.concat(mergedMeasures);
+  state.annotations = state.annotations.concat(mergedAnnotations);
+
+  const mergeMapAdditive = (target, source)=>{
+    Object.keys(source||{}).forEach(k=>{ if(!(k in target)) target[k] = source[k]; });
+  };
+  mergeMapAdditive(state.designationColors, data.designationColors);
+  mergeMapAdditive(state.designationShapes, data.designationShapes);
+  mergeMapAdditive(state.designationCoefs, data.designationCoefs);
+  mergeMapAdditive(state.favoriteDesignations, data.favoriteDesignations);
+  mergeMapAdditive(state.niveauHauteurs, data.niveauHauteurs);
+  mergeMapAdditive(state.chapterEnabled, data.chapterEnabled);
+  mergeMapAdditive(state.chapterLocked, data.chapterLocked);
+  ((data.presets)||[]).forEach(p=>{ if(!state.presets.some(x=>x.name===p.name)) state.presets.push({ ...p, id: uid() }); });
+  (data.customChapters||[]).forEach(c=>{ if(!state.customChapters.includes(c)) state.customChapters.push(c); });
+
+  renderPlanList();
+  if(state.plans.length && !getActivePlan()){ state.activePlanId = state.plans[0].id; }
+  await renderActivePage();
+  renderTables(); renderOverlay(); renderChapitreSelect();
+  toast('Projet fusionné : '+mergedMeasures.length+' mesure(s), '+mergedAnnotations.length+' annotation(s) ajoutée(s)'+
+    (pendingAdded ? ' — '+pendingAdded+' plan(s) à réimporter (même nom de fichier) pour les rattacher.' : '.'));
+}
+$('#btnMerge').addEventListener('click', ()=>{ $('#mergeFileInput').click(); });
+$('#mergeFileInput').addEventListener('change', async (e)=>{
+  const file = e.target.files[0]; if(!file) return;
+  try{
+    const text = await file.text();
+    const data = JSON.parse(text);
+    await mergeSaveData(data);
+  }catch(err){
+    console.error(err); toast('Fichier de projet invalide.');
+  }
+  e.target.value = '';
+});
 
 let autosaveTimer = null;
 function scheduleAutosave(){
@@ -3004,6 +3195,68 @@ document.addEventListener('click', (e)=>{
     $('#historyPopover').style.display = 'none';
   }
 });
+
+// ============================================================
+// DÉTECTION DE MESURES EN DOUBLE — repère les paires de mesures de même désignation/type sur le
+// même plan/page dont les points sont très proches (double-clic accidentel probable). Purement
+// indicatif : ne supprime rien automatiquement, l'utilisateur navigue vers chacune pour décider.
+// ============================================================
+function centroidOfPoints(pts){
+  let cx=0, cy=0; pts.forEach(p=>{ cx+=p.x; cy+=p.y; }); return { x: cx/pts.length, y: cy/pts.length };
+}
+function findPotentialDuplicates(){
+  const dupes = [];
+  for(let i=0;i<state.measures.length;i++){
+    for(let j=i+1;j<state.measures.length;j++){
+      const a = state.measures[i], b = state.measures[j];
+      if(a.designation!==b.designation || a.type!==b.type || a.planId!==b.planId || a.page!==b.page) continue;
+      if(!a.points.length || !b.points.length) continue;
+      const ca = centroidOfPoints(a.points), cb = centroidOfPoints(b.points);
+      const plan = state.plans.find(p=>p.id===a.planId);
+      const calib = plan ? plan.calib[a.page] : null;
+      const tolUnits = calib ? (0.5/calib) : 5; // ~0.5 m si étalonné, sinon tolérance brute
+      if(Math.hypot(ca.x-cb.x, ca.y-cb.y) <= tolUnits) dupes.push({a, b});
+    }
+  }
+  return dupes;
+}
+function renderDuplicatesPanel(){
+  const pop = $('#duplicatesPopover'); if(!pop) return;
+  const dupes = findPotentialDuplicates();
+  if(!dupes.length){ pop.innerHTML = '<div class="hist-empty">Aucun doublon potentiel détecté.</div>'; return; }
+  pop.innerHTML = '<div class="hist-hdr">'+dupes.length+' doublon(s) potentiel(s) — même désignation, points très proches</div>'+
+    dupes.map(d=>
+      '<div class="hist-row" style="align-items:center;">'+
+        '<span>'+escapeHtml(d.a.designation)+' ('+fmtNum(d.a.qty*d.a.coef)+' / '+fmtNum(d.b.qty*d.b.coef)+' '+escapeHtml(d.a.unit)+')</span>'+
+        '<span style="display:flex; gap:4px; flex-shrink:0;"><button class="small dup-goto" data-id="'+d.a.id+'">Voir 1</button><button class="small dup-goto" data-id="'+d.b.id+'">Voir 2</button></span>'+
+      '</div>'
+    ).join('');
+  $$('#duplicatesPopover .dup-goto').forEach(btn=>{
+    btn.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      const m = state.measures.find(x=>x.id===btn.dataset.id);
+      if(m){ goToMeasure(m); $('#duplicatesPopover').style.display = 'none'; }
+    });
+  });
+}
+$('#btnDuplicates').addEventListener('click', (e)=>{
+  e.stopPropagation();
+  renderDuplicatesPanel();
+  const pop = $('#duplicatesPopover');
+  const willOpen = pop.style.display !== 'flex';
+  if(willOpen){
+    const rect = e.currentTarget.getBoundingClientRect();
+    pop.style.left = Math.min(rect.left, window.innerWidth-306)+'px';
+    pop.style.top = (rect.bottom+4)+'px';
+  }
+  pop.style.display = willOpen ? 'flex' : 'none';
+});
+document.addEventListener('click', (e)=>{
+  if(!e.target.closest('#duplicatesPopover') && !e.target.closest('#btnDuplicates')){
+    $('#duplicatesPopover').style.display = 'none';
+  }
+});
+
 document.addEventListener('keydown', (e)=>{
   const ae = document.activeElement;
   const isEditable = ae && (ae.tagName==='INPUT' || ae.tagName==='TEXTAREA' || ae.isContentEditable);

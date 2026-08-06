@@ -134,6 +134,29 @@ Par rapport à la version initiale (fichier unique de ~2,2 Mo) :
   désignation ; une rangée de raccourcis apparaît alors dans le panneau
   de saisie pour la rappeler en un clic (avec son coefficient habituel),
   sans repasser par la liste déroulante ou la retaper.
+- Modèles de poste : au-delà des favoris (qui ne rappellent que la
+  désignation), un bouton « + Enregistrer comme modèle de poste » mémorise
+  aussi l'unité et le coefficient sous un nom choisi — pratique quand une
+  même désignation de base s'utilise avec plusieurs diamètres/coefficients.
+- Cadrer la vue (icône 🎯) sur toutes les mesures d'un chapitre (en-tête
+  du tableau détail) ou d'une désignation (à côté de chaque mesure) :
+  recentre et dézoome si besoin pour que l'ensemble tienne dans la zone
+  visible, sans naviguer mesure par mesure.
+- Détection de mesures en double (bouton « ⚠ Doublons ») : repère les
+  paires de même désignation dont les points sont très proches (double-
+  clic accidentel probable) et propose d'aller voir chacune ; ne supprime
+  rien automatiquement.
+- Fusion de projets (bouton « 🔗 Fusionner un projet ») : ajoute un second
+  fichier de sauvegarde (.json) au projet en cours au lieu de l'écraser —
+  utile quand plusieurs personnes mesurent des zones différentes du même
+  chantier et doivent recombiner leurs fichiers. Les ids sont régénérés
+  pour éviter toute collision, les réglages déjà en place ne sont jamais
+  écrasés, et les plans se rattachent par nom de fichier (sinon mis en
+  attente de réimport, comme au chargement normal d'un projet).
+- Masquer un chapitre (icône ●/○ sur son en-tête, déjà existant) est
+  désormais bien respecté par l'export Excel : un chapitre désactivé en
+  était exclu du plan et des tableaux mais restait presque toujours
+  présent dans le fichier `.xlsx` exporté, ce qui est corrigé.
 
 **Qualité de code**
 - Séparation des bibliothèques tierces, du CSS et de la logique

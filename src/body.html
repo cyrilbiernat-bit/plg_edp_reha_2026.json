@@ -9,9 +9,12 @@
     <button class="small" id="btnUndo" title="Annuler (Ctrl+Z)" disabled>↶ Annuler</button>
     <button class="small" id="btnRedo" title="Rétablir (Ctrl+Maj+Z)" disabled>↷ Rétablir</button>
     <button class="small" id="btnHistory" title="Historique des actions">🕓 Historique</button>
+    <button class="small" id="btnDuplicates" title="Détecter les mesures en double (même désignation, points très proches)">⚠ Doublons</button>
     <div class="hdr-sep"></div>
     <button class="small" id="btnSave">💾 Enregistrer le projet</button>
     <button class="small" id="btnLoad">📂 Charger le projet</button>
+    <button class="small" id="btnMerge" title="Fusionner un autre projet exporté (.json) dans le projet en cours, sans écraser les mesures existantes">🔗 Fusionner un projet</button>
+    <input type="file" id="mergeFileInput" accept="application/json" style="display:none;">
     <button class="small primary" id="btnExport">⇩ Exporter vers chiffrage (.xlsx)</button>
     <button class="small primary" id="btnExportPdf">🖨 Exporter PDF (plans + métrés)</button>
     <div class="hdr-sep"></div>
@@ -190,6 +193,10 @@
           <input type="number" id="fCoef" value="1.00" step="0.01" min="0">
         </label>
       </div>
+      <label class="field" id="presetsField" style="display:none;"><span>Modèles de poste — rappeler en un clic</span>
+        <div class="chip-row" id="presetsPicker" style="margin-top:2px;"></div>
+      </label>
+      <button class="small" id="btnSavePreset" style="width:100%; margin-bottom:8px;" title="Enregistre la désignation, l'unité et le coefficient actuels sous un nom réutilisable">+ Enregistrer comme modèle de poste</button>
       <label class="field"><span>Couleur (facultatif — sinon attribuée automatiquement)</span>
         <div class="chip-row" id="colorPicker" style="margin-top:2px;"></div>
       </label>
@@ -342,3 +349,4 @@
 <div class="color-popover" id="colorPopover"></div>
 <div class="color-popover" id="measurePopover" style="display:none; flex-direction:column; z-index:110;"></div>
 <div class="history-popover" id="historyPopover" style="display:none;"></div>
+<div class="history-popover" id="duplicatesPopover" style="display:none;"></div>
