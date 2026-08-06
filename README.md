@@ -73,6 +73,11 @@ Par rapport à la version initiale (fichier unique de ~2,2 Mo) :
 - L'avertissement « zoom limité » (plans au format très grand) ne
   s'affiche plus qu'une fois par page au lieu de réapparaître à chaque
   zoom/changement de page.
+- Le bloc « Dossier de travail » (enregistrement direct des plans/exports
+  dans un dossier choisi) est masqué : bien que l'API correspondante soit
+  détectée sous Edge, elle ne s'y comporte pas de façon fiable en
+  pratique. L'application retombe entièrement sur le téléchargement
+  classique, comme sur tout navigateur où cette API n'existe pas.
 
 **Ergonomie**
 - Touche **Échap** : ferme la fenêtre modale ouverte, ou sinon annule le

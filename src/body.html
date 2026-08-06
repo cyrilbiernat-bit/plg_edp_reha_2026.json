@@ -34,7 +34,8 @@
     <!-- ================= SIDEBAR ================= -->
     <div class="sidebar">
 
-      <div class="block">
+      <!-- Masqué : ne fonctionne pas de façon fiable sous Edge (voir FS_ACCESS_SUPPORTED dans app.js) -->
+      <div class="block" style="display:none;">
         <h3>Dossier de travail</h3>
         <p style="font-size:11px; color:var(--muted); margin:0 0 8px;">Plans importés, sauvegarde de projet et exports enregistrés directement dans ce dossier (sinon, téléchargement classique).</p>
         <div id="workDirStatus" style="font-size:11.5px; color:var(--muted); margin-bottom:8px;">Aucun dossier choisi.</div>

@@ -61,10 +61,12 @@ function fmtNum(n, d=2){ return n.toLocaleString('fr-FR', {minimumFractionDigits
 // ============================================================
 // DOSSIER DE TRAVAIL (File System Access API) — plans importés, sauvegarde de projet et
 // exports écrits directement dans un dossier choisi, au lieu de téléchargements séparés.
-// Uniquement disponible sur navigateurs Chromium (Chrome, Edge…) ; ailleurs on retombe
-// silencieusement sur le téléchargement classique, sans rien casser.
+// Masquée pour l'instant : bien que l'API soit détectée (showDirectoryPicker existe), elle ne
+// fonctionne pas de façon fiable sous Edge en pratique. Le bloc correspondant est aussi masqué
+// dans body.html ; ce false suffit à rendre le reste de la fonctionnalité inerte (pas de lecture/
+// écriture ni de bannière de réactivation), sans rien casser côté téléchargement classique.
 // ============================================================
-const FS_ACCESS_SUPPORTED = typeof window.showDirectoryPicker === 'function';
+const FS_ACCESS_SUPPORTED = false;
 const WORKDIR_IDB_NAME = 'metre_cvc_plb_fs';
 const WORKDIR_IDB_STORE = 'handles';
 const WORKDIR_IDB_KEY = 'workDir';
