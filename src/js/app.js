@@ -13,8 +13,10 @@ const state = {
   designationColors: {}, // désignation -> couleur hex, assignée automatiquement et stable
   designationShapes: {}, // désignation -> forme du marqueur de comptage, assignée automatiquement et stable
   designationCoefs: {},  // désignation -> dernier coefficient de chute/perte utilisé, repris automatiquement
+  favoriteDesignations: {}, // désignation -> true si marquée favorite (rappel rapide en un clic)
   niveauHauteurs: {},    // niveau -> dernière hauteur sous plafond utilisée sur ce niveau (outil Volume), reprise automatiquement
   chapterEnabled: {},    // chapitre -> false si désactivé (masqué des tableaux/plan) ; absent = activé
+  chapterLocked: {},     // chapitre -> true si verrouillé (protégé contre édition/suppression)
   customChapters: [],    // chapitres ajoutés manuellement via la liste déroulante (avant même d'avoir une mesure)
   pendingPlanLinks: [],  // {oldId, name, calib} — plans d'un projet rechargé pas encore réimportés (PDF), en attente de rattachement par nom de fichier
   annotations: [],       // notes libres épinglées sur le plan : {id, planId, page, point(pdf-space), text}
@@ -36,6 +38,7 @@ const runtime = {
   renderGen: 0,      // numéro de génération pour ignorer les rendus devenus obsolètes (zoom/pan rapides)
   selectedColor: null, // couleur choisie manuellement dans la palette (null = attribution automatique)
   selectedShape: null, // forme de comptage choisie manuellement (null = attribution automatique)
+  selectedLineStyle: 'solid', // style de trait pour linéaire/surface/volume : 'solid'/'dashed'/'dotted'
   viewport1: null,  // viewport scale=1 de la page actuellement affichée (pour conversions)
   zoomWarnedPages: new Set(), // pages "plan|numéro" déjà averties du zoom bridé (évite de spammer le toast)
   pdfBytes: {},      // planId -> ArrayBuffer original du PDF importé, gardé pour pouvoir l'embarquer dans une sauvegarde de projet
@@ -433,6 +436,7 @@ async function renderActivePage(){
     wrap.style.display = 'none'; empty.style.display = 'block'; pageNav.style.display = 'none';
     updateHdrInfo();
     updateCalibStatus(); renderOverlay();
+    hideMinimap();
     return;
   }
   wrap.style.display = 'inline-block'; empty.style.display = 'none'; pageNav.style.display = 'flex';
@@ -498,6 +502,7 @@ async function renderActivePage(){
     updateDrawStatus(); updateCursor();
   }
   renderOverlay();
+  updateMinimapContent();
 }
 
 // ============================================================
@@ -511,6 +516,7 @@ $('#btnTogglePanel').addEventListener('click', (e)=>{
   const panel = $('#panelRight');
   const hidden = panel.classList.toggle('hidden');
   e.currentTarget.textContent = hidden ? '◨ Afficher panneau' : '◧ Masquer panneau';
+  updateMinimapPosition();
 });
 function afterZoom(){
   $('#zoomLabel').textContent = Math.round(runtime.renderScale/1.3*100)+'%';
@@ -543,6 +549,72 @@ $('#canvasArea').addEventListener('wheel', (evt)=>{
   const factor = evt.deltaY < 0 ? 1.15 : 1/1.15;
   applyZoomAtPoint(runtime.renderScale*factor, evt.clientX, evt.clientY);
 }, {passive:false});
+
+// ============================================================
+// MINI-CARTE DE NAVIGATION — vignette du plan courant avec un cadre montrant la zone visible
+// (utile sur les grands plans où le zoom dépasse la fenêtre) ; cliquer/glisser dessus fait
+// défiler le plan principal jusqu'à cet endroit.
+// ============================================================
+const MINIMAP_MAX_W = 170, MINIMAP_MAX_H = 130, MINIMAP_MARGIN = 24; // marge = .canvas-wrap{margin:24px}
+
+function hideMinimap(){
+  const mm = $('#minimap'); if(mm) mm.style.display = 'none';
+}
+
+function updateMinimapContent(){
+  const mm = $('#minimap');
+  const pdfCanvas = $('#pdfCanvas');
+  if(!getActivePlan() || !pdfCanvas.width){ hideMinimap(); return; }
+  mm.style.display = 'block';
+  const scale = Math.min(MINIMAP_MAX_W/pdfCanvas.width, MINIMAP_MAX_H/pdfCanvas.height, 1);
+  const mmCanvas = $('#minimapCanvas');
+  mmCanvas.width = Math.max(1, Math.round(pdfCanvas.width*scale));
+  mmCanvas.height = Math.max(1, Math.round(pdfCanvas.height*scale));
+  mm.style.width = mmCanvas.width+'px';
+  mm.style.height = mmCanvas.height+'px';
+  mmCanvas.getContext('2d').drawImage(pdfCanvas, 0, 0, mmCanvas.width, mmCanvas.height);
+  updateMinimapViewport();
+  updateMinimapPosition();
+}
+
+// Cadre représentant la partie du plan actuellement visible dans la zone de défilement.
+function updateMinimapViewport(){
+  const mm = $('#minimap'); if(!mm || mm.style.display==='none') return;
+  const pdfCanvas = $('#pdfCanvas'), mmCanvas = $('#minimapCanvas'), area = $('#canvasArea');
+  if(!pdfCanvas.width) return;
+  const scaleX = mmCanvas.width/pdfCanvas.width, scaleY = mmCanvas.height/pdfCanvas.height;
+  const visLeft = Math.max(0, area.scrollLeft-MINIMAP_MARGIN), visTop = Math.max(0, area.scrollTop-MINIMAP_MARGIN);
+  const visW = Math.min(pdfCanvas.width, area.clientWidth), visH = Math.min(pdfCanvas.height, area.clientHeight);
+  const vp = $('#minimapViewport');
+  vp.style.left = (visLeft*scaleX)+'px'; vp.style.top = (visTop*scaleY)+'px';
+  vp.style.width = (visW*scaleX)+'px'; vp.style.height = (visH*scaleY)+'px';
+}
+
+// Repositionne la vignette en bas à droite de la zone de plan (recalculé à chaque fois : la
+// zone change de taille quand le panneau de droite ou la barre latérale sont masqués).
+function updateMinimapPosition(){
+  const mm = $('#minimap'); if(!mm || mm.style.display==='none') return;
+  const rect = $('#canvasArea').getBoundingClientRect();
+  mm.style.left = (rect.right - mm.offsetWidth - 18)+'px';
+  mm.style.top = (rect.bottom - mm.offsetHeight - 18)+'px';
+}
+
+// Fait défiler le plan principal pour centrer le point du plan cliqué/glissé sur la vignette.
+function minimapNavigateToEvent(e){
+  const mmCanvas = $('#minimapCanvas'), area = $('#canvasArea'), pdfCanvas = $('#pdfCanvas');
+  const rect = mmCanvas.getBoundingClientRect();
+  const x = Math.min(Math.max(e.clientX-rect.left, 0), rect.width);
+  const y = Math.min(Math.max(e.clientY-rect.top, 0), rect.height);
+  const targetX = x*(pdfCanvas.width/mmCanvas.width), targetY = y*(pdfCanvas.height/mmCanvas.height);
+  area.scrollLeft = Math.max(0, targetX - area.clientWidth/2);
+  area.scrollTop = Math.max(0, targetY - area.clientHeight/2);
+}
+let minimapDragging = false;
+$('#minimap').addEventListener('mousedown', (e)=>{ minimapDragging = true; minimapNavigateToEvent(e); e.preventDefault(); });
+window.addEventListener('mousemove', (e)=>{ if(minimapDragging) minimapNavigateToEvent(e); });
+window.addEventListener('mouseup', ()=>{ minimapDragging = false; });
+$('#canvasArea').addEventListener('scroll', updateMinimapViewport);
+window.addEventListener('resize', updateMinimapPosition);
 
 // ============================================================
 // CONVERSION COORDONNÉES  (espace PDF scale=1  <->  pixels canvas)
@@ -779,7 +851,7 @@ $('#overlayCanvas').addEventListener('mousedown', (evt)=>{
 });
 window.addEventListener('mousemove', (evt)=>{
   if(annotDragState){
-    if(!annotDragState.snapshotTaken){ pushUndoSnapshot(); annotDragState.snapshotTaken = true; }
+    if(!annotDragState.snapshotTaken){ pushUndoSnapshot('Déplacement d’une annotation'); annotDragState.snapshotTaken = true; }
     const c = getCanvasPos(evt);
     annotDragState.annot.point = canvasToPdf(c.x, c.y);
     annotDragState.moved = true;
@@ -838,7 +910,7 @@ overlayEl.addEventListener('touchstart', (evt)=>{
 }, {passive:true});
 overlayEl.addEventListener('touchmove', (evt)=>{
   if(annotDragState && evt.touches.length === 1){
-    if(!annotDragState.snapshotTaken){ pushUndoSnapshot(); annotDragState.snapshotTaken = true; }
+    if(!annotDragState.snapshotTaken){ pushUndoSnapshot('Déplacement d’une annotation'); annotDragState.snapshotTaken = true; }
     const t = evt.touches[0];
     const c = getCanvasPosFromClient(t.clientX, t.clientY);
     annotDragState.annot.point = canvasToPdf(c.x, c.y);
@@ -987,6 +1059,7 @@ function hitTestAnnotationAt(canvasPt, planId, page){
 }
 function openMeasureDeletePopover(hit, evt){
   const { measure, pointIndex } = hit;
+  if(isChapterLocked(measure.chapitre)){ toast('⚠ Chapitre « '+measure.chapitre+' » verrouillé — cette mesure est protégée.'); return; }
   const isSinglePoint = measure.type==='comptage' && pointIndex!=null && measure.points.length>1;
   const pop = $('#measurePopover');
   const label = isSinglePoint
@@ -1000,7 +1073,7 @@ function openMeasureDeletePopover(hit, evt){
   pop.style.display = 'block';
   $('#measurePopoverDelete').addEventListener('click', (e)=>{
     e.stopPropagation();
-    pushUndoSnapshot();
+    pushUndoSnapshot(isSinglePoint ? 'Suppression d’un pointage : '+measure.designation : 'Suppression mesure : '+measure.designation);
     if(isSinglePoint){
       measure.points.splice(pointIndex, 1);
       measure.qty = measure.points.length;
@@ -1037,7 +1110,7 @@ function openAnnotationActionsPopover(ann, evt){
   });
   $('#annotPopoverDelete').addEventListener('click', (e)=>{
     e.stopPropagation();
-    pushUndoSnapshot();
+    pushUndoSnapshot('Suppression d’une annotation');
     state.annotations = state.annotations.filter(a=>a.id!==ann.id);
     if(runtime.selectedAnnotationId===ann.id) runtime.selectedAnnotationId = null;
     pop.style.display = 'none';
@@ -1103,6 +1176,7 @@ $('#overlayCanvas').addEventListener('click', (evt)=>{
   }
   if(runtime.tool==='comptage'){
     const chapitre = ($('#fChapitre').value||'Sans chapitre').trim() || 'Sans chapitre';
+    if(isChapterLocked(chapitre)){ toast('⚠ Chapitre « '+chapitre+' » verrouillé — déverrouillez-le pour y ajouter un pointage.'); return; }
     const designation = ($('#fDesignation').value||'').trim();
     if(!designation){ toast('Indiquez une désignation avant de pointer.'); return; }
     applySelectedColor(designation);
@@ -1198,7 +1272,7 @@ $('#annotCancel').addEventListener('click', ()=>{
 $('#annotOk').addEventListener('click', ()=>{
   const txt = ($('#annotText').value||'').trim();
   if(!txt){ toast('Entrez un texte.'); return; }
-  pushUndoSnapshot();
+  pushUndoSnapshot(editingAnnotId ? 'Modification d’une annotation' : 'Ajout d’une annotation');
   const p = getActivePlan();
   if(editingAnnotId){
     const a = state.annotations.find(x=>x.id===editingAnnotId);
@@ -1263,7 +1337,7 @@ function renderAnnotationsList(){
   });
   $$('#annotBody .mini-del').forEach(el=>{
     el.addEventListener('click', ()=>{
-      pushUndoSnapshot();
+      pushUndoSnapshot('Suppression d’une annotation');
       state.annotations = state.annotations.filter(a=>a.id!==el.dataset.id);
       if(runtime.selectedAnnotationId===el.dataset.id) runtime.selectedAnnotationId = null;
       renderAnnotationsList(); renderOverlay();
@@ -1325,15 +1399,17 @@ function finishCurrentMeasure(){
   if(tool==='volume' && pts.length<3){ toast('Tracez au moins 3 sommets pour l\u2019emprise au sol.'); return; }
 
   const chapitre = ($('#fChapitre').value||'Sans chapitre').trim() || 'Sans chapitre';
+  if(isChapterLocked(chapitre)){ toast('⚠ Chapitre « '+chapitre+' » verrouillé — déverrouillez-le pour y ajouter une mesure.'); return; }
   const designation = ($('#fDesignation').value||'').trim();
   const unite = ($('#fUnite').value||'').trim() || (tool==='lineaire'?'ml':tool==='surface'?'m²':'m³');
   const coef = parseFloat($('#fCoef').value) || 1;
   const comment = ($('#fComment').value||'').trim();
   const hauteur = tool==='volume' ? (parseFloat($('#fHauteur').value) || 1) : null;
   const lineWidth = parseFloat($('#fLineWidth').value) || 2.5;
+  const lineStyle = runtime.selectedLineStyle || 'solid';
 
   if(!designation){ toast('Indiquez une désignation pour ce poste.'); return; }
-  pushUndoSnapshot();
+  pushUndoSnapshot('Ajout mesure : '+designation);
   applySelectedColor(designation);
   state.designationCoefs[designation] = coef;
   if(tool==='volume' && p.niveau) state.niveauHauteurs[p.niveau] = hauteur;
@@ -1354,7 +1430,7 @@ function finishCurrentMeasure(){
   state.measures.push({
     id: uid(), planId: p.id, planName: p.name, page: p.currentPage, type: tool,
     points: pts, rawQty, qty, calibrated: !!calib,
-    unit: unite, chapitre, designation, coef, comment, hauteur, lineWidth
+    unit: unite, chapitre, designation, coef, comment, hauteur, lineWidth, lineStyle
   });
 
   runtime.tempPoints = [];
@@ -1366,7 +1442,7 @@ function finishAllComptages(){
   const p = getActivePlan();
   if(!p) return;
   if(runtime.comptageSessions.size===0){ toast('Aucun pointage à valider.'); return; }
-  pushUndoSnapshot();
+  pushUndoSnapshot('Validation comptage(s)');
   let count = 0;
   for(const session of runtime.comptageSessions.values()){
     if(!session.points.length) continue;
@@ -1408,7 +1484,7 @@ function renderOverlay(){
   // mesures déjà validées sur cette page (chapitres désactivés masqués)
   const pageMeasures = state.measures.filter(m=>m.planId===p.id && m.page===p.currentPage && isChapterEnabled(m.chapitre));
   pageMeasures.forEach(m=>{
-    drawShape(ctx, m.points.map(pt=>pdfToCanvas(pt.x,pt.y)), m.type, colorForDesignation(m.designation), false, shapeForDesignation(m.designation), m.lineWidth);
+    drawShape(ctx, m.points.map(pt=>pdfToCanvas(pt.x,pt.y)), m.type, colorForDesignation(m.designation), false, shapeForDesignation(m.designation), m.lineWidth, m.lineStyle);
   });
 
   // surbrillance de la mesure survolée dans le tableau détail (si elle est sur cette page)
@@ -1434,7 +1510,7 @@ function renderOverlay(){
     }
     const col = runtime.tool==='calib' ? '#f0a03c' : colorForDesignation($('#fDesignation').value);
     const lw = parseFloat($('#fLineWidth').value) || 2.5;
-    drawShape(ctx, previewPts, runtime.tool==='calib'?'lineaire':runtime.tool, col, true, shapeForDesignation($('#fDesignation').value), lw);
+    drawShape(ctx, previewPts, runtime.tool==='calib'?'lineaire':runtime.tool, col, true, shapeForDesignation($('#fDesignation').value), lw, runtime.selectedLineStyle);
   }
 
   // repère visuel : le point sous le curseur est actuellement accroché à une extrémité existante
@@ -1614,7 +1690,7 @@ function openColorPopover(anchorEl, designation){
   $$('#colorPopover .swatch[data-color]').forEach(sw=>{
     sw.addEventListener('click', (e)=>{
       e.stopPropagation();
-      pushUndoSnapshot();
+      pushUndoSnapshot('Changement de couleur : '+key);
       state.designationColors[key] = sw.dataset.color;
       pop.style.display = 'none';
       renderTables(); renderOverlay();
@@ -1622,7 +1698,7 @@ function openColorPopover(anchorEl, designation){
   });
   $('#colorPopover .swatch-custom input').addEventListener('change', (e)=>{
     e.stopPropagation();
-    pushUndoSnapshot();
+    pushUndoSnapshot('Changement de couleur : '+key);
     state.designationColors[key] = e.target.value;
     pop.style.display = 'none';
     renderTables(); renderOverlay();
@@ -1650,6 +1726,25 @@ function renderShapePicker(){
   });
 }
 
+const LINE_STYLES = ['solid','dashed','dotted'];
+const LINE_STYLE_LABEL = {solid:'Plein', dashed:'Tirets', dotted:'Pointillé'};
+function renderLineStylePicker(){
+  const wrap = $('#lineStylePicker'); if(!wrap) return;
+  wrap.innerHTML = LINE_STYLES.map(s=>
+    '<span class="swatch line-style-swatch" data-style="'+s+'" title="'+LINE_STYLE_LABEL[s]+'">'+
+      '<span class="line-style-preview" style="border-top-style:'+s+';"></span>'+
+    '</span>'
+  ).join('');
+  $$('#lineStylePicker .line-style-swatch').forEach(sw=>{
+    sw.classList.toggle('active', sw.dataset.style===runtime.selectedLineStyle);
+    sw.addEventListener('click', ()=>{
+      runtime.selectedLineStyle = sw.dataset.style;
+      $$('#lineStylePicker .line-style-swatch').forEach(s=>s.classList.toggle('active', s.dataset.style===runtime.selectedLineStyle));
+      renderOverlay();
+    });
+  });
+}
+
 function openShapePopover(anchorEl, designation){
   const pop = $('#colorPopover'); // popover réutilisé pour les formes
   pop.innerHTML = SHAPE_PALETTE.map(s=>'<span class="swatch shape-swatch" data-shape="'+s+'" title="'+SHAPE_LABEL[s]+'">'+shapeIconHtml(s)+'</span>').join('');
@@ -1660,7 +1755,7 @@ function openShapePopover(anchorEl, designation){
   $$('#colorPopover .shape-swatch').forEach(sw=>{
     sw.addEventListener('click', (e)=>{
       e.stopPropagation();
-      pushUndoSnapshot();
+      pushUndoSnapshot('Changement de forme : '+(designation||'').trim());
       state.designationShapes[(designation||'').trim()] = sw.dataset.shape;
       pop.style.display = 'none';
       renderTables(); renderOverlay();
@@ -1668,10 +1763,21 @@ function openShapePopover(anchorEl, designation){
   });
 }
 
-function drawShape(ctx, pts, type, color, isPreview, shape, lineWidth){
+// Style de trait (plein/tirets/pointillé) pour linéaire/surface/volume — les pointillés utilisent
+// un tout petit tiret avec bouts arrondis (astuce canvas classique) pour un rendu de vrais points
+// plutôt que des tirets courts, l'espacement s'ajustant à l'épaisseur du trait.
+function applyLineStyleDash(ctx, style, lineWidth){
+  if(style==='dashed'){ ctx.setLineDash([lineWidth*3, lineWidth*2]); ctx.lineCap = 'butt'; }
+  else if(style==='dotted'){ ctx.setLineDash([0.001, lineWidth*2.2]); ctx.lineCap = 'round'; }
+  else { ctx.setLineDash([]); ctx.lineCap = 'butt'; }
+}
+
+function drawShape(ctx, pts, type, color, isPreview, shape, lineWidth, lineStyle){
   if(!pts.length) return;
-  ctx.strokeStyle = color; ctx.fillStyle = color+'33'; ctx.lineWidth = lineWidth || (isPreview?2:2.5);
-  ctx.setLineDash(isPreview ? [6,4] : []);
+  const w = lineWidth || (isPreview?2:2.5);
+  ctx.strokeStyle = color; ctx.fillStyle = color+'33'; ctx.lineWidth = w;
+  if(isPreview){ ctx.setLineDash([6,4]); ctx.lineCap = 'butt'; }
+  else { applyLineStyleDash(ctx, lineStyle, w); }
 
   if(type==='comptage'){
     pts.forEach(pt=>drawMarker(ctx, pt, shape||'circle', color));
@@ -1686,7 +1792,7 @@ function drawShape(ctx, pts, type, color, isPreview, shape, lineWidth){
   pts.forEach((pt,i)=>{
     ctx.beginPath(); ctx.arc(pt.x, pt.y, 3.5, 0, Math.PI*2); ctx.fillStyle=color; ctx.fill();
   });
-  ctx.setLineDash([]);
+  ctx.setLineDash([]); ctx.lineCap = 'butt';
 }
 
 // Halo à deux tons (contour sombre + trait clair vif) par-dessus un élément, pour le repérer
@@ -1823,27 +1929,36 @@ function renderTables(){
   renderAnnotationsList();
   renderDesignationSelect();
   renderChapitreSelect();
+  renderFavoritesRow();
   scheduleAutosave();
 }
 
 function buildMeasureRowHtml(m, seq){
   const badge = m.type==='lineaire' ? '<span class="badge lin">LIN</span>' : m.type==='surface' ? '<span class="badge surf">SURF</span>' : m.type==='volume' ? '<span class="badge vol">VOL</span>' : '<span class="badge cnt">CPT</span>';
   const effQty = m.qty*m.coef;
+  const locked = isChapterLocked(m.chapitre);
   const dot = '<span class="color-dot" data-designation="'+escapeAttr(m.designation)+'" style="background:'+colorForDesignation(m.designation)+';"></span>';
   const shapeDot = m.type==='comptage' ? '<span class="shape-dot" data-designation="'+escapeAttr(m.designation)+'" title="Modifier la forme ('+SHAPE_LABEL[shapeForDesignation(m.designation)]+')" style="cursor:pointer;margin-right:3px;">'+shapeIconHtml(shapeForDesignation(m.designation))+'</span>' : '';
-  const commentLine = m.comment
-    ? '<br><span class="comment-text" data-id="'+m.id+'" style="color:var(--muted);font-size:10px;">'+escapeHtml(m.comment)+'</span> <span class="mini-edit-comment" data-id="'+m.id+'" title="Modifier le commentaire" style="cursor:pointer;font-size:10px;">✎</span>'
-    : '<br><span class="mini-edit-comment" data-id="'+m.id+'" title="Ajouter un commentaire" style="cursor:pointer;color:var(--muted);font-size:10px;">+ commentaire</span>';
+  const lockMark = locked ? '<span title="Chapitre verrouillé — protégé contre modification/suppression" style="margin-right:3px;">🔒</span>' : '';
+  const editIcon = locked ? '' : ' <span class="mini-edit" data-id="'+m.id+'" title="Modifier la désignation">✎</span>';
+  const favActive = isFavoriteDesignation(m.designation);
+  const starIcon = ' <span class="mini-star" data-designation="'+escapeAttr(m.designation)+'" title="'+(favActive?'Retirer des favoris':'Ajouter aux favoris')+'" style="cursor:pointer;font-size:11px;color:'+(favActive?'var(--accent)':'var(--muted)')+';">'+(favActive?'★':'☆')+'</span>';
+  const commentLine = locked
+    ? (m.comment ? '<br><span style="color:var(--muted);font-size:10px;">'+escapeHtml(m.comment)+'</span>' : '')
+    : (m.comment
+      ? '<br><span class="comment-text" data-id="'+m.id+'" style="color:var(--muted);font-size:10px;">'+escapeHtml(m.comment)+'</span> <span class="mini-edit-comment" data-id="'+m.id+'" title="Modifier le commentaire" style="cursor:pointer;font-size:10px;">✎</span>'
+      : '<br><span class="mini-edit-comment" data-id="'+m.id+'" title="Ajouter un commentaire" style="cursor:pointer;color:var(--muted);font-size:10px;">+ commentaire</span>');
   const seqLabel = seq ? '<span style="color:var(--muted);font-size:9.5px;margin-right:4px;" title="Ordre de saisie">#'+seq+'</span>' : '';
   const chapLabel = seq ? '<br><span style="color:var(--muted);font-size:9.5px;">'+escapeHtml(m.chapitre)+'</span>' : '';
-  return '<td>'+seqLabel+badge+'</td>'+
-    '<td>'+dot+shapeDot+'<span class="desig-text" data-id="'+m.id+'">'+escapeHtml(m.designation)+'</span> <span class="mini-edit" data-id="'+m.id+'" title="Modifier la désignation">✎</span>'+
+  return '<td>'+(locked?'':'<input type="checkbox" class="row-select" data-id="'+m.id+'">')+'</td>'+
+    '<td>'+seqLabel+badge+'</td>'+
+    '<td>'+dot+shapeDot+lockMark+'<span class="desig-text" data-id="'+m.id+'">'+escapeHtml(m.designation)+'</span>'+editIcon+starIcon+
     commentLine+
     (!m.calibrated ? '<br><span style="color:var(--accent);font-size:10px;">⚠ non étalonné</span>' : '')+
     chapLabel+'</td>'+
     '<td class="qty">'+fmtNum(effQty)+'</td>'+
     '<td>'+escapeHtml(m.unit)+'</td>'+
-    '<td><span class="mini-del" data-id="'+m.id+'">✕</span></td>';
+    '<td>'+(locked ? '' : '<span class="mini-del" data-id="'+m.id+'">✕</span>')+'</td>';
 }
 
 // Survoler une ligne du tableau détail surligne la mesure correspondante sur le plan (si elle
@@ -1857,7 +1972,7 @@ function attachRowHoverHighlight(tr, m){
   });
   tr.style.cursor = 'pointer';
   tr.addEventListener('click', (e)=>{
-    if(e.target.closest('.mini-edit, .mini-del, .mini-edit-comment, .color-dot, .shape-dot, input')) return;
+    if(e.target.closest('.mini-edit, .mini-del, .mini-edit-comment, .color-dot, .shape-dot, .mini-star, input')) return;
     goToMeasure(m);
   });
 }
@@ -1930,7 +2045,14 @@ function renderDetail(){
     Object.keys(byChap).forEach(chap=>{
       anyVisible = true;
       const trh = document.createElement('tr'); trh.className='chap-hdr';
-      trh.innerHTML = '<td colspan="5"><span class="chap-toggle2" data-chap="'+escapeAttr(chap)+'" title="Désactiver ce chapitre (masquer ses mesures)" style="cursor:pointer;margin-right:4px;">●</span><span class="chap-text" data-chap="'+escapeAttr(chap)+'">'+escapeHtml(chap)+'</span> <span class="mini-edit-chap" data-chap="'+escapeAttr(chap)+'" title="Modifier le nom du chapitre" style="cursor:pointer;font-size:10px;">✎</span></td>';
+      const chapLocked = isChapterLocked(chap);
+      trh.innerHTML = '<td>'+(chapLocked?'':'<input type="checkbox" class="chap-select-all" data-chap="'+escapeAttr(chap)+'" title="Sélectionner toutes les mesures de ce chapitre">')+'</td>'+
+        '<td colspan="5">'+
+        '<span class="chap-toggle2" data-chap="'+escapeAttr(chap)+'" title="'+(isChapterEnabled(chap)?'Désactiver':'Réactiver')+' ce chapitre (masquer ses mesures)" style="cursor:pointer;margin-right:4px;">●</span>'+
+        '<span class="chap-lock-toggle" data-chap="'+escapeAttr(chap)+'" title="'+(chapLocked?'Déverrouiller':'Verrouiller')+' ce chapitre (protège ses mesures contre modification/suppression)" style="cursor:pointer;margin-right:4px;">'+(chapLocked?'🔒':'🔓')+'</span>'+
+        '<span class="chap-text" data-chap="'+escapeAttr(chap)+'">'+escapeHtml(chap)+'</span> '+
+        (chapLocked ? '' : '<span class="mini-edit-chap" data-chap="'+escapeAttr(chap)+'" title="Modifier le nom du chapitre" style="cursor:pointer;font-size:10px;">✎</span>')+
+        '</td>';
       tbody.appendChild(trh);
       byChap[chap].forEach(m=>{
         const tr = document.createElement('tr');
@@ -1940,6 +2062,14 @@ function renderDetail(){
       });
     });
   }
+  $$('#detailBody .mini-star').forEach(el=>{
+    el.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      toggleFavoriteDesignation(el.dataset.designation);
+      renderDetail();
+      renderFavoritesRow();
+    });
+  });
   $$('#detailBody .mini-edit-comment').forEach(el=>{
     el.addEventListener('click', ()=>{
       const m = state.measures.find(x=>x.id===el.dataset.id);
@@ -1954,7 +2084,7 @@ function renderDetail(){
       const commit = ()=>{
         if(done) return; done = true;
         const val = input.value.trim();
-        if(val !== (m.comment||'')){ pushUndoSnapshot(); m.comment = val; }
+        if(val !== (m.comment||'')){ pushUndoSnapshot('Modification commentaire : '+m.designation); m.comment = val; }
         renderTables(); renderOverlay();
       };
       input.addEventListener('blur', commit);
@@ -1974,7 +2104,7 @@ function renderDetail(){
       const commit = ()=>{
         if(done) return; done = true;
         const val = input.value.trim();
-        if(val && val !== m.designation){ pushUndoSnapshot(); m.designation = val; }
+        if(val && val !== m.designation){ pushUndoSnapshot('Renommage désignation : '+m.designation+' → '+val); m.designation = val; }
         renderTables(); renderOverlay();
       };
       input.addEventListener('blur', commit);
@@ -1983,7 +2113,8 @@ function renderDetail(){
   });
   $$('#detailBody .mini-del').forEach(el=>{
     el.addEventListener('click', ()=>{
-      pushUndoSnapshot();
+      const m = state.measures.find(x=>x.id===el.dataset.id);
+      pushUndoSnapshot('Suppression mesure : '+(m?m.designation:''));
       state.measures = state.measures.filter(m=>m.id!==el.dataset.id);
       renderTables(); renderOverlay();
     });
@@ -2007,7 +2138,7 @@ function renderDetail(){
         if(done) return; done = true;
         const newName = input.value.trim();
         if(newName && newName !== oldName){
-          pushUndoSnapshot();
+          pushUndoSnapshot('Renommage chapitre : '+oldName+' → '+newName);
           state.measures.forEach(m=>{ if(m.chapitre===oldName) m.chapitre = newName; });
           if(Object.prototype.hasOwnProperty.call(state.chapterEnabled, oldName)){
             state.chapterEnabled[newName] = state.chapterEnabled[oldName];
@@ -2021,28 +2152,109 @@ function renderDetail(){
     });
   });
   if(!state.measures.length){
-    tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted); padding:14px 4px;">Aucune mesure pour le moment. Sélectionnez un outil et cliquez sur le plan.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted); padding:14px 4px;">Aucune mesure pour le moment. Sélectionnez un outil et cliquez sur le plan.</td></tr>';
   } else if(!anyVisible && searchTerm){
-    tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted); padding:14px 4px;">Aucun résultat pour « '+escapeHtml(searchInput.value.trim())+' ».</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted); padding:14px 4px;">Aucun résultat pour « '+escapeHtml(searchInput.value.trim())+' ».</td></tr>';
   } else if(!anyVisible){
-    tbody.innerHTML = '<tr><td colspan="5" style="color:var(--accent); padding:14px 4px;">Toutes les mesures sont masquées (chapitres désactivés ci-dessous).</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" style="color:var(--accent); padding:14px 4px;">Toutes les mesures sont masquées (chapitres désactivés ci-dessous).</td></tr>';
   }
   if(hiddenChaptersSet.size){
     const trNote = document.createElement('tr');
     const chapList = [...hiddenChaptersSet].map(c=>
       '<span class="chap-toggle2" data-chap="'+escapeAttr(c)+'" title="Réactiver ce chapitre" style="cursor:pointer; margin-right:3px;">○</span>'+escapeHtml(c)
     ).join('<br>');
-    trNote.innerHTML = '<td colspan="5" style="color:var(--muted); font-size:10.5px; padding:6px 4px; border-top:1px dashed #3a3a3a;">'+hiddenCount+' mesure(s) masquée(s) — chapitre(s) désactivé(s), cliquez ○ pour réactiver :<br>'+chapList+'</td>';
+    trNote.innerHTML = '<td colspan="6" style="color:var(--muted); font-size:10.5px; padding:6px 4px; border-top:1px dashed #3a3a3a;">'+hiddenCount+' mesure(s) masquée(s) — chapitre(s) désactivé(s), cliquez ○ pour réactiver :<br>'+chapList+'</td>';
     tbody.appendChild(trNote);
   }
   $$('#detailBody .chap-toggle2').forEach(el=>{
     el.addEventListener('click', ()=>{
-      pushUndoSnapshot();
+      pushUndoSnapshot((isChapterEnabled(el.dataset.chap)?'Désactivation':'Activation')+' chapitre : '+el.dataset.chap);
       toggleChapterEnabled(el.dataset.chap);
       renderTables(); renderOverlay();
     });
   });
+  $$('#detailBody .chap-lock-toggle').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      const locked = isChapterLocked(el.dataset.chap);
+      pushUndoSnapshot((locked?'Déverrouillage':'Verrouillage')+' chapitre : '+el.dataset.chap);
+      toggleChapterLocked(el.dataset.chap);
+      if(locked===false) selectedMeasureIds.forEach(id=>{ const m=state.measures.find(x=>x.id===id); if(m && m.chapitre===el.dataset.chap) selectedMeasureIds.delete(id); });
+      renderTables(); renderOverlay();
+    });
+  });
+  $$('#detailBody .row-select').forEach(el=>{
+    el.checked = selectedMeasureIds.has(el.dataset.id);
+    el.addEventListener('change', ()=>{
+      if(el.checked) selectedMeasureIds.add(el.dataset.id); else selectedMeasureIds.delete(el.dataset.id);
+      updateBulkActionBar();
+    });
+  });
+  $$('#detailBody .chap-select-all').forEach(el=>{
+    el.addEventListener('change', ()=>{
+      state.measures.forEach(m=>{
+        if(m.chapitre!==el.dataset.chap || isChapterLocked(m.chapitre)) return;
+        if(el.checked) selectedMeasureIds.add(m.id); else selectedMeasureIds.delete(m.id);
+      });
+      renderDetail();
+      updateBulkActionBar();
+    });
+  });
+  updateBulkActionBar();
 }
+
+// ============================================================
+// SÉLECTION MULTIPLE (tableau détail) : cases à cocher par ligne + barre d'actions groupées
+// (changer de chapitre / supprimer), pour agir sur plusieurs mesures à la fois. Les mesures
+// d'un chapitre verrouillé ne sont pas sélectionnables (pas de case à cocher affichée).
+// ============================================================
+let selectedMeasureIds = new Set();
+
+function updateBulkActionBar(){
+  // Ignore les ids devenus obsolètes (mesure supprimée depuis, ou chapitre verrouillé entre temps)
+  selectedMeasureIds.forEach(id=>{
+    const m = state.measures.find(x=>x.id===id);
+    if(!m || isChapterLocked(m.chapitre)) selectedMeasureIds.delete(id);
+  });
+  const bar = $('#bulkActionBar'); if(!bar) return;
+  const n = selectedMeasureIds.size;
+  bar.style.display = n ? 'flex' : 'none';
+  if(!n) return;
+  $('#bulkActionCount').textContent = n+' mesure(s) sélectionnée(s)';
+  const sel = $('#bulkChapterSelect');
+  const current = sel.value;
+  sel.innerHTML = allKnownChapters().map(c=>'<option value="'+escapeAttr(c)+'">'+escapeHtml(c)+'</option>').join('');
+  if(allKnownChapters().includes(current)) sel.value = current;
+}
+$('#detailSelectAll').addEventListener('change', (e)=>{
+  const checked = e.target.checked;
+  $$('#detailBody .row-select').forEach(el=>{
+    if(checked) selectedMeasureIds.add(el.dataset.id); else selectedMeasureIds.delete(el.dataset.id);
+  });
+  renderDetail();
+  updateBulkActionBar();
+});
+$('#bulkClearSelection').addEventListener('click', ()=>{
+  selectedMeasureIds.clear();
+  renderDetail();
+  updateBulkActionBar();
+});
+$('#bulkDelete').addEventListener('click', ()=>{
+  const n = selectedMeasureIds.size; if(!n) return;
+  if(!confirm('Supprimer les '+n+' mesure(s) sélectionnée(s) ? Cette action est annulable (Ctrl+Z).')) return;
+  pushUndoSnapshot('Suppression groupée : '+n+' mesure(s)');
+  state.measures = state.measures.filter(m=>!selectedMeasureIds.has(m.id));
+  selectedMeasureIds.clear();
+  renderTables(); renderOverlay();
+});
+$('#bulkChapterApply').addEventListener('click', ()=>{
+  const n = selectedMeasureIds.size; if(!n) return;
+  const newChap = $('#bulkChapterSelect').value; if(!newChap) return;
+  pushUndoSnapshot('Changement de chapitre groupé : '+n+' mesure(s) → '+newChap);
+  state.measures.forEach(m=>{ if(selectedMeasureIds.has(m.id)) m.chapitre = newChap; });
+  selectedMeasureIds.clear();
+  renderTables(); renderOverlay();
+  toast(n+' mesure(s) déplacée(s) vers « '+newChap+' ».');
+});
 
 function groupRecap(onlyEnabled){
   const groups = {}; // key = chapitre||designation||unite
@@ -2123,6 +2335,36 @@ function renderDesignationSelect(){
 }
 
 // ============================================================
+// DÉSIGNATIONS FAVORITES — bouton ★ dans le tableau détail pour marquer une désignation, puis
+// la rappeler en un clic (préremplit le champ Désignation, ce qui redéclenche l'auto-remplissage
+// du coefficient déjà en place) sans repasser par la liste déroulante ou la retaper. Volontairement
+// non suivi par Annuler/Rétablir : un simple marque-page, pas une donnée de métré.
+// ============================================================
+function isFavoriteDesignation(designation){
+  return !!state.favoriteDesignations[(designation||'').trim()];
+}
+function toggleFavoriteDesignation(designation){
+  const key = (designation||'').trim(); if(!key) return;
+  state.favoriteDesignations[key] = !isFavoriteDesignation(key);
+}
+function renderFavoritesRow(){
+  const field = $('#favoritesField'), wrap = $('#favoritesPicker');
+  if(!field || !wrap) return;
+  const favs = Object.keys(state.favoriteDesignations).filter(d=>state.favoriteDesignations[d]).sort((a,b)=>a.localeCompare(b));
+  if(!favs.length){ field.style.display = 'none'; return; }
+  field.style.display = 'block';
+  wrap.innerHTML = favs.map(d=>'<span class="chip" data-designation="'+escapeAttr(d)+'" title="Rappeler cette désignation">★ '+escapeHtml(d)+'</span>').join('');
+  $$('#favoritesPicker .chip').forEach(chip=>{
+    chip.addEventListener('click', ()=>{
+      const field = $('#fDesignation');
+      field.value = chip.dataset.designation;
+      field.dispatchEvent(new Event('input', {bubbles:true}));
+      toast('Désignation « '+chip.dataset.designation+' » rappelée.');
+    });
+  });
+}
+
+// ============================================================
 // CHAPITRES DE BASE (catalogue CVC/plomberie) — liste déroulante
 // ============================================================
 const BASE_CHAPTERS = [
@@ -2135,6 +2377,17 @@ function isChapterEnabled(chap){
 }
 function toggleChapterEnabled(chap){
   state.chapterEnabled[chap] = !isChapterEnabled(chap);
+}
+
+// Verrouillage d'un chapitre : protège ses mesures (déjà vérifiées/validées) contre une
+// suppression ou une modification accidentelle, et empêche d'y ajouter de nouvelles mesures.
+// Ne s'applique volontairement pas aux couleurs/formes (attributs globaux à la désignation,
+// pas propres au chapitre) ni à l'affichage (activer/désactiver reste possible verrouillé).
+function isChapterLocked(chap){
+  return !!state.chapterLocked[chap];
+}
+function toggleChapterLocked(chap){
+  state.chapterLocked[chap] = !isChapterLocked(chap);
 }
 
 function allKnownChapters(){
@@ -2232,7 +2485,7 @@ const PDF_EXPORT_MAX_DIM = 2200; // résolution max (px) du plus grand côté d'
 function exportDrawMeasuresOnCanvas(ctx, planId, pageNum, scale){
   const toC = (pt)=>({x: pt.x*scale, y: pt.y*scale});
   state.measures.filter(m=>m.planId===planId && m.page===pageNum && isChapterEnabled(m.chapitre)).forEach(m=>{
-    drawShape(ctx, m.points.map(toC), m.type, colorForDesignation(m.designation), false, shapeForDesignation(m.designation), m.lineWidth);
+    drawShape(ctx, m.points.map(toC), m.type, colorForDesignation(m.designation), false, shapeForDesignation(m.designation), m.lineWidth, m.lineStyle);
   });
   state.measures.filter(m=>m.planId===planId && m.page===pageNum && isChapterEnabled(m.chapitre)).forEach(m=>{
     if(!m.points.length) return;
@@ -2436,8 +2689,10 @@ function buildSaveData(){
     designationColors: state.designationColors,
     designationShapes: state.designationShapes,
     designationCoefs: state.designationCoefs,
+    favoriteDesignations: state.favoriteDesignations,
     niveauHauteurs: state.niveauHauteurs,
     chapterEnabled: state.chapterEnabled,
+    chapterLocked: state.chapterLocked,
     customChapters: state.customChapters,
     annotations: state.annotations,
     showAnnotations: state.showAnnotations,
@@ -2459,13 +2714,15 @@ function confirmOverwriteIfNeeded(){
 }
 
 async function applySaveData(data){
-  pushUndoSnapshot();
+  pushUndoSnapshot('Chargement du projet');
   state.measures = data.measures || [];
   state.designationColors = data.designationColors || {};
   state.designationShapes = data.designationShapes || {};
   state.designationCoefs = data.designationCoefs || {};
+  state.favoriteDesignations = data.favoriteDesignations || {};
   state.niveauHauteurs = data.niveauHauteurs || {};
   state.chapterEnabled = data.chapterEnabled || {};
+  state.chapterLocked = data.chapterLocked || {};
   state.customChapters = data.customChapters || [];
   state.annotations = data.annotations || [];
   state.showAnnotations = data.showAnnotations !== false;
@@ -2526,7 +2783,16 @@ function doAutosave(){
   }catch(err){ console.error('Autosave impossible', err); }
 }
 setInterval(doAutosave, 30000);
-window.addEventListener('beforeunload', doAutosave);
+// Demande confirmation avant de fermer/quitter l'onglet s'il y a des mesures ou annotations
+// (l'autosave locale les couvre déjà, mais tout le monde ne pense pas à exporter avant de
+// fermer) ; le texte personnalisé n'est plus affiché par les navigateurs récents, seule
+// l'invite générique "quitter la page ?" apparaît.
+window.addEventListener('beforeunload', (e)=>{
+  doAutosave();
+  if(!state.measures.length && !state.annotations.length) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
 
 async function doSaveProject(includePdf){
   const data = buildSaveData();
@@ -2625,6 +2891,7 @@ function snapshotDoc(){
     designationShapes: state.designationShapes,
     designationCoefs: state.designationCoefs,
     chapterEnabled: state.chapterEnabled,
+    chapterLocked: state.chapterLocked,
     customChapters: state.customChapters
   };
 }
@@ -2635,6 +2902,7 @@ function restoreDoc(snap){
   state.designationShapes = snap.designationShapes;
   state.designationCoefs = snap.designationCoefs;
   state.chapterEnabled = snap.chapterEnabled;
+  state.chapterLocked = snap.chapterLocked || {};
   state.customChapters = snap.customChapters;
 }
 function updateUndoRedoButtons(){
@@ -2643,36 +2911,99 @@ function updateUndoRedoButtons(){
   if(br) br.disabled = !redoStack.length;
 }
 // À appeler juste AVANT toute mutation de state.measures/annotations/designationColors/
-// designationShapes/chapterEnabled/customChapters, pour pouvoir revenir en arrière.
-function pushUndoSnapshot(){
+// designationShapes/chapterEnabled/customChapters, pour pouvoir revenir en arrière. Le libellé
+// décrit l'action qui va être faite (affiché dans le panneau Historique et les toasts annuler/
+// rétablir) ; un libellé générique est utilisé si omis.
+function pushUndoSnapshot(label){
   if(restoringSnapshot) return;
-  undoStack.push(JSON.stringify(snapshotDoc()));
+  undoStack.push({ data: JSON.stringify(snapshotDoc()), label: label||'Modification', time: Date.now() });
   if(undoStack.length > UNDO_LIMIT) undoStack.shift();
   redoStack = [];
   updateUndoRedoButtons();
+  renderHistoryPanel();
 }
-function doUndo(){
-  if(!undoStack.length){ toast('Rien à annuler.'); return; }
+// silent : n'affiche pas le toast — utilisé pour enchaîner plusieurs annulations d'un coup
+// depuis le panneau Historique, où un seul toast récapitulatif est affiché à la fin.
+function doUndo(silent){
+  if(!undoStack.length){ if(!silent) toast('Rien à annuler.'); return; }
   restoringSnapshot = true;
-  redoStack.push(JSON.stringify(snapshotDoc()));
-  restoreDoc(JSON.parse(undoStack.pop()));
+  const entry = undoStack.pop();
+  redoStack.push({ data: JSON.stringify(snapshotDoc()), label: entry.label, time: entry.time });
+  restoreDoc(JSON.parse(entry.data));
   restoringSnapshot = false;
   renderTables(); renderOverlay(); renderChapitreSelect();
   updateUndoRedoButtons();
-  toast('Action annulée.');
+  renderHistoryPanel();
+  if(!silent) toast('Annulé : '+entry.label);
 }
-function doRedo(){
-  if(!redoStack.length){ toast('Rien à rétablir.'); return; }
+function doRedo(silent){
+  if(!redoStack.length){ if(!silent) toast('Rien à rétablir.'); return; }
   restoringSnapshot = true;
-  undoStack.push(JSON.stringify(snapshotDoc()));
-  restoreDoc(JSON.parse(redoStack.pop()));
+  const entry = redoStack.pop();
+  undoStack.push({ data: JSON.stringify(snapshotDoc()), label: entry.label, time: entry.time });
+  restoreDoc(JSON.parse(entry.data));
   restoringSnapshot = false;
   renderTables(); renderOverlay(); renderChapitreSelect();
   updateUndoRedoButtons();
-  toast('Action rétablie.');
+  renderHistoryPanel();
+  if(!silent) toast('Rétabli : '+entry.label);
 }
-$('#btnUndo').addEventListener('click', doUndo);
-$('#btnRedo').addEventListener('click', doRedo);
+$('#btnUndo').addEventListener('click', ()=>doUndo());
+$('#btnRedo').addEventListener('click', ()=>doRedo());
+
+// ---- Panneau Historique : liste des dernières actions (annulables directement en un clic) ----
+function fmtHistTime(ts){
+  return new Date(ts).toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+}
+function renderHistoryPanel(){
+  const pop = $('#historyPopover'); if(!pop) return;
+  if(!undoStack.length && !redoStack.length){
+    pop.innerHTML = '<div class="hist-empty">Aucune action pour le moment.</div>';
+    return;
+  }
+  let html = '';
+  if(undoStack.length){
+    html += '<div class="hist-hdr">Actions récentes — cliquer pour y revenir</div>';
+    for(let i=undoStack.length-1;i>=0;i--){
+      const entry = undoStack[i];
+      const stepsBack = undoStack.length-i;
+      html += '<div class="hist-row" data-steps="'+stepsBack+'" data-label="'+escapeAttr(entry.label)+'"><span>'+escapeHtml(entry.label)+'</span><span class="hist-time">'+fmtHistTime(entry.time)+'</span></div>';
+    }
+  }
+  if(redoStack.length){
+    html += '<div class="hist-hdr">À rétablir</div>';
+    for(let i=redoStack.length-1;i>=0;i--){
+      const entry = redoStack[i];
+      html += '<div class="hist-row hist-redo"><span>'+escapeHtml(entry.label)+'</span><span class="hist-time">'+fmtHistTime(entry.time)+'</span></div>';
+    }
+  }
+  pop.innerHTML = html;
+  $$('#historyPopover .hist-row[data-steps]').forEach(row=>{
+    row.addEventListener('click', ()=>{
+      const steps = parseInt(row.dataset.steps, 10);
+      for(let i=0;i<steps;i++) doUndo(true);
+      toast('Retour à l’état avant : '+row.dataset.label);
+      pop.style.display = 'none';
+    });
+  });
+}
+$('#btnHistory').addEventListener('click', (e)=>{
+  e.stopPropagation();
+  renderHistoryPanel();
+  const pop = $('#historyPopover');
+  const willOpen = pop.style.display !== 'flex';
+  if(willOpen){
+    const rect = e.currentTarget.getBoundingClientRect();
+    pop.style.left = Math.min(rect.left, window.innerWidth-306)+'px';
+    pop.style.top = (rect.bottom+4)+'px';
+  }
+  pop.style.display = willOpen ? 'flex' : 'none';
+});
+document.addEventListener('click', (e)=>{
+  if(!e.target.closest('#historyPopover') && !e.target.closest('#btnHistory')){
+    $('#historyPopover').style.display = 'none';
+  }
+});
 document.addEventListener('keydown', (e)=>{
   const ae = document.activeElement;
   const isEditable = ae && (ae.tagName==='INPUT' || ae.tagName==='TEXTAREA' || ae.isContentEditable);
@@ -2827,5 +3158,5 @@ $$('.block > h3').forEach(h=>{
   h.addEventListener('click', ()=>{ h.parentElement.classList.toggle('collapsed'); });
 });
 
-renderPlanList(); renderTables(); updateCalibStatus(); updateDrawStatus(); renderChapitreSelect(); renderColorPicker(); renderShapePicker(); updateUndoRedoButtons();
+renderPlanList(); renderTables(); updateCalibStatus(); updateDrawStatus(); renderChapitreSelect(); renderColorPicker(); renderShapePicker(); renderLineStylePicker(); updateUndoRedoButtons();
 })();

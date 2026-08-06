@@ -78,6 +78,9 @@ Par rapport à la version initiale (fichier unique de ~2,2 Mo) :
   détectée sous Edge, elle ne s'y comporte pas de façon fiable en
   pratique. L'application retombe entièrement sur le téléchargement
   classique, comme sur tout navigateur où cette API n'existe pas.
+- Une confirmation du navigateur est désormais demandée avant de fermer
+  l'onglet ou de quitter la page s'il reste des mesures ou annotations
+  (l'autosave locale les couvre déjà, mais évite un export oublié).
 
 **Ergonomie**
 - Touche **Échap** : ferme la fenêtre modale ouverte, ou sinon annule le
@@ -106,6 +109,31 @@ Par rapport à la version initiale (fichier unique de ~2,2 Mo) :
 - L'épaisseur de trait (linéaire/surface/volume) se règle maintenant par
   un curseur à glisser, avec la valeur affichée en direct et un aperçu du
   trait obtenu, au lieu de devoir saisir une valeur numérique.
+- Le style de trait (linéaire/surface/volume) se choisit désormais entre
+  plein, tirets et pointillé — pratique pour distinguer par exemple un
+  réseau existant (pointillé) d'un réseau projeté (plein) sur un même plan.
+  Pris en compte sur le plan comme dans l'export PDF.
+
+**Organisation et gestion du métré**
+- Sélection multiple dans le tableau détail (cases à cocher par ligne, ou
+  une par chapitre) pour changer le chapitre ou supprimer plusieurs
+  mesures d'un coup, au lieu de le faire une par une.
+- Verrouillage d'un chapitre (icône 🔒/🔓 sur son en-tête) : protège ses
+  mesures contre une modification/suppression accidentelle une fois
+  vérifiées, et empêche d'y ajouter de nouvelles mesures tant qu'il reste
+  verrouillé. N'affecte pas la couleur/forme (attributs globaux à la
+  désignation) ni l'affichage (activer/désactiver reste possible).
+- Panneau **Historique** (bouton dans l'en-tête) : liste les dernières
+  actions avec leur libellé (« Ajout mesure : Tube », « Changement de
+  couleur : Vanne »…), cliquable pour revenir directement à un point
+  donné au lieu d'appuyer sur Ctrl+Z « à l'aveugle » plusieurs fois.
+- Mini-carte de navigation (vignette en bas à droite du plan, visible dès
+  qu'un plan est chargé) : cadre montrant la zone actuellement visible,
+  cliquable/glissable pour se déplacer rapidement sur un grand plan zoomé.
+- Désignations favorites : un bouton ★ dans le tableau détail marque une
+  désignation ; une rangée de raccourcis apparaît alors dans le panneau
+  de saisie pour la rappeler en un clic (avec son coefficient habituel),
+  sans repasser par la liste déroulante ou la retaper.
 
 **Qualité de code**
 - Séparation des bibliothèques tierces, du CSS et de la logique

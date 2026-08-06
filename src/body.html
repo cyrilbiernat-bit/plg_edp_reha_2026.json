@@ -8,6 +8,7 @@
     <div style="flex:1"></div>
     <button class="small" id="btnUndo" title="Annuler (Ctrl+Z)" disabled>↶ Annuler</button>
     <button class="small" id="btnRedo" title="Rétablir (Ctrl+Maj+Z)" disabled>↷ Rétablir</button>
+    <button class="small" id="btnHistory" title="Historique des actions">🕓 Historique</button>
     <div class="hdr-sep"></div>
     <button class="small" id="btnSave">💾 Enregistrer le projet</button>
     <button class="small" id="btnLoad">📂 Charger le projet</button>
@@ -85,6 +86,10 @@
         <canvas id="pdfCanvas"></canvas>
         <canvas id="overlayCanvas"></canvas>
       </div>
+      <div class="minimap" id="minimap" style="display:none;" title="Cliquer/glisser pour naviguer sur le plan">
+        <canvas id="minimapCanvas"></canvas>
+        <div class="minimap-viewport" id="minimapViewport"></div>
+      </div>
       <div class="empty-plan" id="emptyPlan">
         <div class="big">📐</div>
         Importez un plan PDF pour commencer le métré.<br>Chaque page peut être étalonnée indépendamment.
@@ -112,8 +117,16 @@
             </select>
           </label>
         </div>
+        <div id="bulkActionBar" style="display:none; align-items:center; gap:8px; flex-wrap:wrap; background:#2a2408; border:1px solid #4a3410; border-radius:6px; padding:6px 8px; margin:0 2px 8px;">
+          <span id="bulkActionCount" style="font-size:11.5px; color:var(--accent); white-space:nowrap;"></span>
+          <select id="bulkChapterSelect" style="font-size:11px; padding:3px 5px;"></select>
+          <button class="small" id="bulkChapterApply">Déplacer</button>
+          <button class="small danger" id="bulkDelete">✕ Supprimer</button>
+          <div style="flex:1"></div>
+          <button class="small" id="bulkClearSelection">Tout désélectionner</button>
+        </div>
         <table class="mtable" id="detailTable">
-          <thead><tr><th>Type</th><th>Désignation</th><th>Qté</th><th>U.</th><th></th></tr></thead>
+          <thead><tr><th><input type="checkbox" id="detailSelectAll" title="Tout sélectionner"></th><th>Type</th><th>Désignation</th><th>Qté</th><th>U.</th><th></th></tr></thead>
           <tbody id="detailBody"></tbody>
         </table>
       </div>
@@ -162,6 +175,9 @@
       <label class="field"><span>Chapitre</span>
         <select id="fChapitre"></select>
       </label>
+      <label class="field" id="favoritesField" style="display:none;"><span>Favoris — rappeler en un clic</span>
+        <div class="chip-row" id="favoritesPicker" style="margin-top:2px;"></div>
+      </label>
       <label class="field"><span>Désignation</span>
         <input type="text" id="fDesignation" list="designationsList" placeholder="Ex : Tube acier noir DN25">
         <datalist id="designationsList"></datalist>
@@ -185,6 +201,9 @@
           <input type="range" id="fLineWidth" value="2.5" step="0.5" min="1" max="8">
           <span class="line-width-preview" id="fLineWidthPreview"></span>
         </div>
+      </label>
+      <label class="field"><span>Style de trait (linéaire/surface/volume)</span>
+        <div class="chip-row" id="lineStylePicker" style="margin-top:2px;"></div>
       </label>
       <label class="field" id="hauteurField"><span>Hauteur (m) — pour l'outil Volume</span>
         <input type="number" id="fHauteur" value="1" step="0.01" min="0" placeholder="Ex : 2.50 (hauteur sous plafond)">
@@ -322,3 +341,4 @@
 <div class="toast" id="toast"></div>
 <div class="color-popover" id="colorPopover"></div>
 <div class="color-popover" id="measurePopover" style="display:none; flex-direction:column; z-index:110;"></div>
+<div class="history-popover" id="historyPopover" style="display:none;"></div>
