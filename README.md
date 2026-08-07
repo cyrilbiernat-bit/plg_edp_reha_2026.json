@@ -161,6 +161,14 @@ Par rapport à la version initiale (fichier unique de ~2,2 Mo) :
   les mesures affichées (dans l'ordre du tri courant, en ignorant les
   en-têtes de chapitre), centre la vue sur le plan et surligne la ligne
   courante — comme dans un tableur, sans repasser par la souris.
+- Le style de trait (plein/tirets/pointillé) s'affiche maintenant en
+  boutons pleine largeur avec aperçu net et libellé texte, au lieu d'un
+  simple trait sans légende où tirets et pointillé se distinguaient mal.
+- Thème clair/sombre (bouton ☀️/🌙 dans l'en-tête) : bascule toute
+  l'interface (sombre par défaut, comme avant), préférence mémorisée
+  dans ce navigateur. Les couleurs de tracé sur le plan restent fixes
+  dans les deux thèmes, choisies pour rester lisibles sur n'importe quel
+  fond de plan.
 
 **Qualité de code**
 - Séparation des bibliothèques tierces, du CSS et de la logique

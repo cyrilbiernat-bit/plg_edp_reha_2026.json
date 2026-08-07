@@ -63,6 +63,33 @@ function toast(msg){
 function fmtNum(n, d=2){ return n.toLocaleString('fr-FR', {minimumFractionDigits:d, maximumFractionDigits:d}); }
 
 // ============================================================
+// THÈME CLAIR / SOMBRE — toutes les couleurs de l'interface sont pilotées par des variables CSS
+// (voir :root et :root[data-theme="light"] dans style.css) ; basculer ne fait qu'ajouter/retirer
+// cet attribut sur <html>. Appliqué tout de suite (avant le premier rendu) pour éviter un flash
+// du mauvais thème ; préférence mémorisée dans ce navigateur. Ne concerne que l'interface — les
+// couleurs de tracé sur le plan restent fixes, choisies pour rester lisibles sur n'importe quel
+// fond de plan, indépendamment du thème de l'appli.
+const THEME_KEY = 'metre_cvc_plb_theme_v1';
+function applyTheme(theme){
+  document.documentElement.setAttribute('data-theme', theme);
+  const btn = $('#btnTheme');
+  if(btn){
+    btn.textContent = theme==='light' ? '🌙' : '☀️';
+    btn.title = theme==='light' ? 'Passer en thème sombre' : 'Passer en thème clair';
+  }
+}
+(function initTheme(){
+  let theme = 'dark';
+  try{ theme = localStorage.getItem(THEME_KEY) || 'dark'; }catch(err){}
+  applyTheme(theme);
+})();
+$('#btnTheme').addEventListener('click', ()=>{
+  const next = document.documentElement.getAttribute('data-theme')==='light' ? 'dark' : 'light';
+  applyTheme(next);
+  try{ localStorage.setItem(THEME_KEY, next); }catch(err){}
+});
+
+// ============================================================
 // DOSSIER DE TRAVAIL (File System Access API) — plans importés, sauvegarde de projet et
 // exports écrits directement dans un dossier choisi, au lieu de téléchargements séparés.
 // Masquée pour l'instant : bien que l'API soit détectée (showDirectoryPicker existe), elle ne
@@ -1727,20 +1754,24 @@ function renderShapePicker(){
   });
 }
 
+// Boutons pleine largeur avec aperçu + libellé texte (au lieu d'un simple trait sans légende,
+// où tirets/pointillé étaient difficiles à distinguer d'un coup d'œil à cette taille). L'aperçu
+// pointillé est fait en dégradé répété (points nets) plutôt qu'en border-style, peu fiable selon
+// les navigateurs à faible épaisseur.
 const LINE_STYLES = ['solid','dashed','dotted'];
 const LINE_STYLE_LABEL = {solid:'Plein', dashed:'Tirets', dotted:'Pointillé'};
 function renderLineStylePicker(){
   const wrap = $('#lineStylePicker'); if(!wrap) return;
   wrap.innerHTML = LINE_STYLES.map(s=>
-    '<span class="swatch line-style-swatch" data-style="'+s+'" title="'+LINE_STYLE_LABEL[s]+'">'+
-      '<span class="line-style-preview" style="border-top-style:'+s+';"></span>'+
-    '</span>'
+    '<button type="button" class="line-style-btn'+(s===runtime.selectedLineStyle?' active':'')+'" data-style="'+s+'">'+
+      '<span class="line-style-preview line-style-preview-'+s+'"></span>'+
+      '<span class="line-style-btn-label">'+LINE_STYLE_LABEL[s]+'</span>'+
+    '</button>'
   ).join('');
-  $$('#lineStylePicker .line-style-swatch').forEach(sw=>{
-    sw.classList.toggle('active', sw.dataset.style===runtime.selectedLineStyle);
-    sw.addEventListener('click', ()=>{
-      runtime.selectedLineStyle = sw.dataset.style;
-      $$('#lineStylePicker .line-style-swatch').forEach(s=>s.classList.toggle('active', s.dataset.style===runtime.selectedLineStyle));
+  $$('#lineStylePicker .line-style-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      runtime.selectedLineStyle = btn.dataset.style;
+      $$('#lineStylePicker .line-style-btn').forEach(b=>b.classList.toggle('active', b.dataset.style===runtime.selectedLineStyle));
       renderOverlay();
     });
   });
