@@ -640,6 +640,7 @@ table.mtable th{
 }
 table.mtable td{padding:5px 4px; border-bottom:1px solid #2a2a2a; vertical-align:top;}
 table.mtable tr:hover td{background:#242424;}
+table.mtable tr.current-row td{background:#332708; box-shadow:inset 2px 0 0 var(--accent);}
 table.mtable.compact-detail tr:not(.chap-hdr) th:nth-child(2), table.mtable.compact-detail tr:not(.chap-hdr) td:nth-child(2),
 table.mtable.compact-detail tr:not(.chap-hdr) th:nth-child(5), table.mtable.compact-detail tr:not(.chap-hdr) td:nth-child(5){display:none;}
 .badge{display:inline-block; padding:1px 6px; border-radius:9px; font-size:9.5px; font-weight:600;}
@@ -1085,6 +1086,7 @@ kbd{
         <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Annuler</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>Z</kbd></td><td>Rétablir</td></tr>
         <tr><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + molette</td><td>Zoom centré sur le curseur</td></tr>
+        <tr><td><kbd>↑</kbd>/<kbd>↓</kbd></td><td>Parcourir les mesures du tableau détail et centrer la vue sur chacune</td></tr>
         <tr><td>Clic droit</td><td>Terminer un tracé, ou supprimer la mesure visée</td></tr>
         <tr><td>Tablette</td><td>Glisser à un doigt pour naviguer, pincer pour zoomer, appui long pour terminer/supprimer</td></tr>
         <tr><td><kbd>?</kbd></td><td>Afficher cette aide</td></tr>
@@ -3070,19 +3072,15 @@ function buildMeasureRowHtml(m, seq){
 }
 
 // Survoler une ligne du tableau détail surligne la mesure correspondante sur le plan (si elle
-// est bien sur la page actuellement affichée). Cliquer la ligne va plus loin : bascule sur le
-// bon plan/page si besoin et centre la vue dessus — sauf clic sur une icône interactive de la
-// ligne (éditer, supprimer, couleur, forme), qui garde son comportement propre.
+// est bien sur la page actuellement affichée). mouseenter/mouseleave ne bouillonnent pas, donc
+// restent attachés par ligne ; le clic (bascule plan/page + centrage), lui, est délégué sur
+// #detailBody (voir plus bas) plutôt que réattaché à chaque ligne à chaque rendu.
 function attachRowHoverHighlight(tr, m){
   tr.addEventListener('mouseenter', ()=>{ runtime.hoveredMeasureId = m.id; renderOverlay(); });
   tr.addEventListener('mouseleave', ()=>{
     if(runtime.hoveredMeasureId===m.id){ runtime.hoveredMeasureId = null; renderOverlay(); }
   });
   tr.style.cursor = 'pointer';
-  tr.addEventListener('click', (e)=>{
-    if(e.target.closest('.mini-edit, .mini-del, .mini-edit-comment, .color-dot, .shape-dot, .mini-star, .mini-fit, input')) return;
-    goToMeasure(m);
-  });
 }
 
 // Bascule sur le plan/page de la mesure si nécessaire, puis centre la vue du plan dessus.
@@ -3170,8 +3168,12 @@ function measureMatchesSearch(m, term){
   return normalizeSearch(m.designation+' '+m.chapitre+' '+(m.comment||'')).includes(term);
 }
 
+// Construit toutes les lignes dans un DocumentFragment hors-DOM puis les insère en un seul
+// bloc (au lieu d'un appendChild par ligne) : évite un reflow par ligne, sensible sur les
+// projets à plusieurs centaines de mesures.
 function renderDetail(){
-  const tbody = $('#detailBody'); tbody.innerHTML = '';
+  const tbody = $('#detailBody');
+  const frag = document.createDocumentFragment();
   const mode = $('#detailSortMode') ? $('#detailSortMode').value : 'chapitre';
   const searchInput = $('#detailSearchInput');
   const searchTerm = normalizeSearch(searchInput ? searchInput.value : '');
@@ -3185,9 +3187,10 @@ function renderDetail(){
       if(!isChapterEnabled(m.chapitre)){ hiddenCount++; hiddenChaptersSet.add(m.chapitre); return; }
       anyVisible = true;
       const tr = document.createElement('tr');
+      tr.dataset.measureId = m.id;
       tr.innerHTML = buildMeasureRowHtml(m, idx+1);
       attachRowHoverHighlight(tr, m);
-      tbody.appendChild(tr);
+      frag.appendChild(tr);
     });
   } else {
     const byChap = {};
@@ -3208,117 +3211,28 @@ function renderDetail(){
         '<span class="chap-text" data-chap="'+escapeAttr(chap)+'">'+escapeHtml(chap)+'</span> '+
         (chapLocked ? '' : '<span class="mini-edit-chap" data-chap="'+escapeAttr(chap)+'" title="Modifier le nom du chapitre" style="cursor:pointer;font-size:10px;">✎</span>')+
         '</td>';
-      tbody.appendChild(trh);
+      frag.appendChild(trh);
       byChap[chap].forEach(m=>{
         const tr = document.createElement('tr');
+        tr.dataset.measureId = m.id;
         tr.innerHTML = buildMeasureRowHtml(m, null);
         attachRowHoverHighlight(tr, m);
-        tbody.appendChild(tr);
+        frag.appendChild(tr);
       });
     });
   }
-  $$('#detailBody .mini-star').forEach(el=>{
-    el.addEventListener('click', (e)=>{
-      e.stopPropagation();
-      toggleFavoriteDesignation(el.dataset.designation);
-      renderDetail();
-      renderFavoritesRow();
-    });
-  });
-  $$('#detailBody .mini-fit').forEach(el=>{
-    el.addEventListener('click', (e)=>{
-      e.stopPropagation();
-      const designation = el.dataset.designation;
-      fitViewToMeasures(state.measures.filter(m=>m.designation===designation), designation);
-    });
-  });
-  $$('#detailBody .mini-edit-comment').forEach(el=>{
-    el.addEventListener('click', ()=>{
-      const m = state.measures.find(x=>x.id===el.dataset.id);
-      if(!m) return;
-      const td = el.closest('td');
-      const input = document.createElement('input');
-      input.type = 'text'; input.value = m.comment||''; input.placeholder = 'Commentaire...';
-      input.style.width = '100%'; input.style.marginTop = '4px'; input.style.fontSize = '11px';
-      td.appendChild(document.createElement('br'));
-      td.appendChild(input); input.focus(); input.select();
-      let done = false;
-      const commit = ()=>{
-        if(done) return; done = true;
-        const val = input.value.trim();
-        if(val !== (m.comment||'')){ pushUndoSnapshot('Modification commentaire : '+m.designation); m.comment = val; }
-        renderTables(); renderOverlay();
-      };
-      input.addEventListener('blur', commit);
-      input.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); input.blur(); } });
-    });
-  });
-  $$('#detailBody .mini-edit').forEach(el=>{
-    el.addEventListener('click', ()=>{
-      const m = state.measures.find(x=>x.id===el.dataset.id);
-      if(!m) return;
-      const span = $$('#detailBody .desig-text').find(s=>s.dataset.id===el.dataset.id);
-      const td = span.closest('td');
-      const input = document.createElement('input');
-      input.type = 'text'; input.value = m.designation; input.style.width = '100%';
-      td.innerHTML = ''; td.appendChild(input); input.focus(); input.select();
-      let done = false;
-      const commit = ()=>{
-        if(done) return; done = true;
-        const val = input.value.trim();
-        if(val && val !== m.designation){ pushUndoSnapshot('Renommage désignation : '+m.designation+' → '+val); m.designation = val; }
-        renderTables(); renderOverlay();
-      };
-      input.addEventListener('blur', commit);
-      input.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); input.blur(); } });
-    });
-  });
-  $$('#detailBody .mini-del').forEach(el=>{
-    el.addEventListener('click', ()=>{
-      const m = state.measures.find(x=>x.id===el.dataset.id);
-      pushUndoSnapshot('Suppression mesure : '+(m?m.designation:''));
-      state.measures = state.measures.filter(m=>m.id!==el.dataset.id);
-      renderTables(); renderOverlay();
-    });
-  });
-  $$('#detailBody .color-dot').forEach(el=>{
-    el.addEventListener('click', (e)=>{ e.stopPropagation(); openColorPopover(el, el.dataset.designation); });
-  });
-  $$('#detailBody .shape-dot').forEach(el=>{
-    el.addEventListener('click', (e)=>{ e.stopPropagation(); openShapePopover(el, el.dataset.designation); });
-  });
-  $$('#detailBody .mini-edit-chap').forEach(el=>{
-    el.addEventListener('click', ()=>{
-      const oldName = el.dataset.chap;
-      const span = $$('#detailBody .chap-text').find(s=>s.dataset.chap===oldName);
-      const td = span.closest('td');
-      const input = document.createElement('input');
-      input.type = 'text'; input.value = oldName; input.style.width = '260px'; input.style.fontSize='11px';
-      td.innerHTML = ''; td.appendChild(input); input.focus(); input.select();
-      let done = false;
-      const commit = ()=>{
-        if(done) return; done = true;
-        const newName = input.value.trim();
-        if(newName && newName !== oldName){
-          pushUndoSnapshot('Renommage chapitre : '+oldName+' → '+newName);
-          state.measures.forEach(m=>{ if(m.chapitre===oldName) m.chapitre = newName; });
-          if(Object.prototype.hasOwnProperty.call(state.chapterEnabled, oldName)){
-            state.chapterEnabled[newName] = state.chapterEnabled[oldName];
-            delete state.chapterEnabled[oldName];
-          }
-        }
-        renderTables(); renderOverlay(); renderChapitreSelect();
-      };
-      input.addEventListener('blur', commit);
-      input.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); input.blur(); } });
-    });
-  });
   if(!state.measures.length){
-    tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted); padding:14px 4px;">Aucune mesure pour le moment. Sélectionnez un outil et cliquez sur le plan.</td></tr>';
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td colspan="6" style="color:var(--muted); padding:14px 4px;">Aucune mesure pour le moment. Sélectionnez un outil et cliquez sur le plan.</td>';
+    frag.appendChild(tr);
   } else if(!anyVisible && searchTerm){
-    tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted); padding:14px 4px;">Aucun résultat pour « '+escapeHtml(searchInput.value.trim())+' ».</td></tr>';
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td colspan="6" style="color:var(--muted); padding:14px 4px;">Aucun résultat pour « '+escapeHtml(searchInput.value.trim())+' ».</td>';
+    frag.appendChild(tr);
   } else if(!anyVisible){
-    tbody.innerHTML = '<tr><td colspan="6" style="color:var(--accent); padding:14px 4px;">Toutes les mesures sont masquées (chapitres désactivés ci-dessous).</td></tr>';
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td colspan="6" style="color:var(--accent); padding:14px 4px;">Toutes les mesures sont masquées (chapitres désactivés ci-dessous).</td>';
+    frag.appendChild(tr);
   }
   if(hiddenChaptersSet.size){
     const trNote = document.createElement('tr');
@@ -3326,50 +3240,191 @@ function renderDetail(){
       '<span class="chap-toggle2" data-chap="'+escapeAttr(c)+'" title="Réactiver ce chapitre" style="cursor:pointer; margin-right:3px;">○</span>'+escapeHtml(c)
     ).join('<br>');
     trNote.innerHTML = '<td colspan="6" style="color:var(--muted); font-size:10.5px; padding:6px 4px; border-top:1px dashed #3a3a3a;">'+hiddenCount+' mesure(s) masquée(s) — chapitre(s) désactivé(s), cliquez ○ pour réactiver :<br>'+chapList+'</td>';
-    tbody.appendChild(trNote);
+    frag.appendChild(trNote);
   }
-  $$('#detailBody .chap-toggle2').forEach(el=>{
-    el.addEventListener('click', ()=>{
-      pushUndoSnapshot((isChapterEnabled(el.dataset.chap)?'Désactivation':'Activation')+' chapitre : '+el.dataset.chap);
-      toggleChapterEnabled(el.dataset.chap);
-      renderTables(); renderOverlay();
-    });
-  });
-  $$('#detailBody .chap-lock-toggle').forEach(el=>{
-    el.addEventListener('click', ()=>{
-      const locked = isChapterLocked(el.dataset.chap);
-      pushUndoSnapshot((locked?'Déverrouillage':'Verrouillage')+' chapitre : '+el.dataset.chap);
-      toggleChapterLocked(el.dataset.chap);
-      if(locked===false) selectedMeasureIds.forEach(id=>{ const m=state.measures.find(x=>x.id===id); if(m && m.chapitre===el.dataset.chap) selectedMeasureIds.delete(id); });
-      renderTables(); renderOverlay();
-    });
-  });
-  $$('#detailBody .chap-fit').forEach(el=>{
-    el.addEventListener('click', (e)=>{
-      e.stopPropagation();
-      const chap = el.dataset.chap;
-      fitViewToMeasures(state.measures.filter(m=>m.chapitre===chap), chap);
-    });
-  });
-  $$('#detailBody .row-select').forEach(el=>{
-    el.checked = selectedMeasureIds.has(el.dataset.id);
-    el.addEventListener('change', ()=>{
-      if(el.checked) selectedMeasureIds.add(el.dataset.id); else selectedMeasureIds.delete(el.dataset.id);
-      updateBulkActionBar();
-    });
-  });
-  $$('#detailBody .chap-select-all').forEach(el=>{
-    el.addEventListener('change', ()=>{
-      state.measures.forEach(m=>{
-        if(m.chapitre!==el.dataset.chap || isChapterLocked(m.chapitre)) return;
-        if(el.checked) selectedMeasureIds.add(m.id); else selectedMeasureIds.delete(m.id);
-      });
-      renderDetail();
-      updateBulkActionBar();
-    });
-  });
+  tbody.textContent = '';
+  tbody.appendChild(frag);
+  $$('#detailBody .row-select').forEach(el=>{ el.checked = selectedMeasureIds.has(el.dataset.id); });
+  highlightCurrentRow();
   updateBulkActionBar();
 }
+
+// Toutes les interactions du tableau détail (icônes, cases à cocher, clic sur une ligne) passent
+// par une délégation d'événements unique sur #detailBody, posée une seule fois au chargement,
+// plutôt que par ~12 recherches + rattachements d'écouteurs à chaque rendu (renderDetail
+// reconstruit les lignes à chaque modification — coûteux à répéter sur un projet de plusieurs
+// centaines de mesures). Seul le survol (mouseenter/mouseleave, non-bouillonnant) reste attaché
+// par ligne dans attachRowHoverHighlight.
+$('#detailBody').addEventListener('click', (e)=>{
+  const starEl = e.target.closest('.mini-star');
+  if(starEl){
+    toggleFavoriteDesignation(starEl.dataset.designation);
+    renderDetail();
+    renderFavoritesRow();
+    return;
+  }
+  const fitEl = e.target.closest('.mini-fit');
+  if(fitEl){
+    fitViewToMeasures(state.measures.filter(m=>m.designation===fitEl.dataset.designation), fitEl.dataset.designation);
+    return;
+  }
+  const editCommentEl = e.target.closest('.mini-edit-comment');
+  if(editCommentEl){
+    const m = state.measures.find(x=>x.id===editCommentEl.dataset.id);
+    if(!m) return;
+    const td = editCommentEl.closest('td');
+    const input = document.createElement('input');
+    input.type = 'text'; input.value = m.comment||''; input.placeholder = 'Commentaire...';
+    input.style.width = '100%'; input.style.marginTop = '4px'; input.style.fontSize = '11px';
+    td.appendChild(document.createElement('br'));
+    td.appendChild(input); input.focus(); input.select();
+    let done = false;
+    const commit = ()=>{
+      if(done) return; done = true;
+      const val = input.value.trim();
+      if(val !== (m.comment||'')){ pushUndoSnapshot('Modification commentaire : '+m.designation); m.comment = val; }
+      renderTables(); renderOverlay();
+    };
+    input.addEventListener('blur', commit);
+    input.addEventListener('keydown', ev=>{ if(ev.key==='Enter'){ ev.preventDefault(); input.blur(); } });
+    return;
+  }
+  const editEl = e.target.closest('.mini-edit');
+  if(editEl){
+    const m = state.measures.find(x=>x.id===editEl.dataset.id);
+    if(!m) return;
+    const span = $$('#detailBody .desig-text').find(s=>s.dataset.id===editEl.dataset.id);
+    const td = span.closest('td');
+    const input = document.createElement('input');
+    input.type = 'text'; input.value = m.designation; input.style.width = '100%';
+    td.innerHTML = ''; td.appendChild(input); input.focus(); input.select();
+    let done = false;
+    const commit = ()=>{
+      if(done) return; done = true;
+      const val = input.value.trim();
+      if(val && val !== m.designation){ pushUndoSnapshot('Renommage désignation : '+m.designation+' → '+val); m.designation = val; }
+      renderTables(); renderOverlay();
+    };
+    input.addEventListener('blur', commit);
+    input.addEventListener('keydown', ev=>{ if(ev.key==='Enter'){ ev.preventDefault(); input.blur(); } });
+    return;
+  }
+  const delEl = e.target.closest('.mini-del');
+  if(delEl){
+    const m = state.measures.find(x=>x.id===delEl.dataset.id);
+    pushUndoSnapshot('Suppression mesure : '+(m?m.designation:''));
+    state.measures = state.measures.filter(x=>x.id!==delEl.dataset.id);
+    renderTables(); renderOverlay();
+    return;
+  }
+  const colorDotEl = e.target.closest('.color-dot');
+  if(colorDotEl){ openColorPopover(colorDotEl, colorDotEl.dataset.designation); return; }
+  const shapeDotEl = e.target.closest('.shape-dot');
+  if(shapeDotEl){ openShapePopover(shapeDotEl, shapeDotEl.dataset.designation); return; }
+  const editChapEl = e.target.closest('.mini-edit-chap');
+  if(editChapEl){
+    const oldName = editChapEl.dataset.chap;
+    const span = $$('#detailBody .chap-text').find(s=>s.dataset.chap===oldName);
+    const td = span.closest('td');
+    const input = document.createElement('input');
+    input.type = 'text'; input.value = oldName; input.style.width = '260px'; input.style.fontSize='11px';
+    td.innerHTML = ''; td.appendChild(input); input.focus(); input.select();
+    let done = false;
+    const commit = ()=>{
+      if(done) return; done = true;
+      const newName = input.value.trim();
+      if(newName && newName !== oldName){
+        pushUndoSnapshot('Renommage chapitre : '+oldName+' → '+newName);
+        state.measures.forEach(m=>{ if(m.chapitre===oldName) m.chapitre = newName; });
+        if(Object.prototype.hasOwnProperty.call(state.chapterEnabled, oldName)){
+          state.chapterEnabled[newName] = state.chapterEnabled[oldName];
+          delete state.chapterEnabled[oldName];
+        }
+      }
+      renderTables(); renderOverlay(); renderChapitreSelect();
+    };
+    input.addEventListener('blur', commit);
+    input.addEventListener('keydown', ev=>{ if(ev.key==='Enter'){ ev.preventDefault(); input.blur(); } });
+    return;
+  }
+  const toggle2El = e.target.closest('.chap-toggle2');
+  if(toggle2El){
+    pushUndoSnapshot((isChapterEnabled(toggle2El.dataset.chap)?'Désactivation':'Activation')+' chapitre : '+toggle2El.dataset.chap);
+    toggleChapterEnabled(toggle2El.dataset.chap);
+    renderTables(); renderOverlay();
+    return;
+  }
+  const lockToggleEl = e.target.closest('.chap-lock-toggle');
+  if(lockToggleEl){
+    const locked = isChapterLocked(lockToggleEl.dataset.chap);
+    pushUndoSnapshot((locked?'Déverrouillage':'Verrouillage')+' chapitre : '+lockToggleEl.dataset.chap);
+    toggleChapterLocked(lockToggleEl.dataset.chap);
+    if(locked===false) selectedMeasureIds.forEach(id=>{ const m=state.measures.find(x=>x.id===id); if(m && m.chapitre===lockToggleEl.dataset.chap) selectedMeasureIds.delete(id); });
+    renderTables(); renderOverlay();
+    return;
+  }
+  const chapFitEl = e.target.closest('.chap-fit');
+  if(chapFitEl){
+    fitViewToMeasures(state.measures.filter(m=>m.chapitre===chapFitEl.dataset.chap), chapFitEl.dataset.chap);
+    return;
+  }
+  // Clic sur la ligne elle-même (hors icônes et cases ci-dessus) : centre la vue sur cette mesure
+  // et en fait la ligne "courante" pour la navigation clavier (flèches haut/bas).
+  const row = e.target.closest('tr[data-measure-id]');
+  if(row && !e.target.closest('input')){
+    const m = state.measures.find(x=>x.id===row.dataset.measureId);
+    if(m){ currentRowMeasureId = m.id; goToMeasure(m); highlightCurrentRow(); }
+  }
+});
+$('#detailBody').addEventListener('change', (e)=>{
+  const rowSelEl = e.target.closest('.row-select');
+  if(rowSelEl){
+    if(rowSelEl.checked) selectedMeasureIds.add(rowSelEl.dataset.id); else selectedMeasureIds.delete(rowSelEl.dataset.id);
+    updateBulkActionBar();
+    return;
+  }
+  const chapSelAllEl = e.target.closest('.chap-select-all');
+  if(chapSelAllEl){
+    state.measures.forEach(m=>{
+      if(m.chapitre!==chapSelAllEl.dataset.chap || isChapterLocked(m.chapitre)) return;
+      if(chapSelAllEl.checked) selectedMeasureIds.add(m.id); else selectedMeasureIds.delete(m.id);
+    });
+    renderDetail();
+    updateBulkActionBar();
+  }
+});
+
+// ---- Navigation clavier (flèches haut/bas) dans le tableau détail, comme dans un tableur :
+// parcourt les mesures affichées (dans l'ordre du tri courant, en ignorant les en-têtes de
+// chapitre), centre la vue sur le plan et surligne la ligne courante.
+let currentRowMeasureId = null;
+function highlightCurrentRow(){
+  $$('#detailBody tr[data-measure-id]').forEach(tr=>{
+    tr.classList.toggle('current-row', tr.dataset.measureId===currentRowMeasureId);
+  });
+}
+function navigateDetailRow(direction){
+  const rows = $$('#detailBody tr[data-measure-id]');
+  if(!rows.length) return;
+  let idx = rows.findIndex(tr=>tr.dataset.measureId===currentRowMeasureId);
+  idx = idx===-1 ? (direction>0 ? 0 : rows.length-1) : Math.min(rows.length-1, Math.max(0, idx+direction));
+  const tr = rows[idx];
+  const m = state.measures.find(x=>x.id===tr.dataset.measureId);
+  if(!m) return;
+  currentRowMeasureId = m.id;
+  goToMeasure(m);
+  highlightCurrentRow();
+  tr.scrollIntoView({ block: 'nearest' });
+}
+document.addEventListener('keydown', (e)=>{
+  if(e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+  const ae = document.activeElement;
+  const isEditable = ae && (ae.tagName==='INPUT' || ae.tagName==='TEXTAREA' || ae.isContentEditable);
+  if(isEditable) return;
+  if($('#tabDetail').style.display === 'none') return;
+  e.preventDefault();
+  navigateDetailRow(e.key==='ArrowDown' ? 1 : -1);
+});
 
 // ============================================================
 // SÉLECTION MULTIPLE (tableau détail) : cases à cocher par ligne + barre d'actions groupées

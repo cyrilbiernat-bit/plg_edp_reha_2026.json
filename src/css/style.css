@@ -166,6 +166,7 @@ table.mtable th{
 }
 table.mtable td{padding:5px 4px; border-bottom:1px solid #2a2a2a; vertical-align:top;}
 table.mtable tr:hover td{background:#242424;}
+table.mtable tr.current-row td{background:#332708; box-shadow:inset 2px 0 0 var(--accent);}
 table.mtable.compact-detail tr:not(.chap-hdr) th:nth-child(2), table.mtable.compact-detail tr:not(.chap-hdr) td:nth-child(2),
 table.mtable.compact-detail tr:not(.chap-hdr) th:nth-child(5), table.mtable.compact-detail tr:not(.chap-hdr) td:nth-child(5){display:none;}
 .badge{display:inline-block; padding:1px 6px; border-radius:9px; font-size:9.5px; font-weight:600;}

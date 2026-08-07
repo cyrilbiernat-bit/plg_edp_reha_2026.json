@@ -157,9 +157,20 @@ Par rapport à la version initiale (fichier unique de ~2,2 Mo) :
   désormais bien respecté par l'export Excel : un chapitre désactivé en
   était exclu du plan et des tableaux mais restait presque toujours
   présent dans le fichier `.xlsx` exporté, ce qui est corrigé.
+- Navigation clavier dans le tableau détail (flèches haut/bas) : parcourt
+  les mesures affichées (dans l'ordre du tri courant, en ignorant les
+  en-têtes de chapitre), centre la vue sur le plan et surligne la ligne
+  courante — comme dans un tableur, sans repasser par la souris.
 
 **Qualité de code**
 - Séparation des bibliothèques tierces, du CSS et de la logique
   applicative en fichiers distincts et lisibles (voir ci-dessus), avec un
   script d'assemblage pour reconstruire le fichier unique livré.
 - Suppression d'une variable de comptage inutilisée dans le récapitulatif.
+- Rendu du tableau détail optimisé pour les gros projets (plusieurs
+  centaines de mesures) : les interactions (icônes, cases à cocher, clic
+  sur une ligne) passent désormais par une délégation d'événements unique
+  posée une fois pour toutes, au lieu d'une douzaine de recherches et de
+  réattachements d'écouteurs à chaque reconstruction du tableau ; les
+  lignes sont aussi insérées en un seul bloc (`DocumentFragment`) plutôt
+  qu'une par une.
