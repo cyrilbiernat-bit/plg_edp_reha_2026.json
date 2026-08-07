@@ -169,6 +169,12 @@ Par rapport à la version initiale (fichier unique de ~2,2 Mo) :
   dans ce navigateur. Les couleurs de tracé sur le plan restent fixes
   dans les deux thèmes, choisies pour rester lisibles sur n'importe quel
   fond de plan.
+- La hauteur (outil Volume) n'est plus un champ permanent du panneau :
+  elle est désormais demandée dans une petite fenêtre à chaque sélection
+  de l'outil (préremplie avec la dernière hauteur du niveau), et reste
+  modifiable après coup directement dans le tableau détail (indicateur
+  « h=X m ✎ » sous la quantité d'une mesure Volume), avec recalcul
+  automatique de la quantité.
 
 **Qualité de code**
 - Séparation des bibliothèques tierces, du CSS et de la logique

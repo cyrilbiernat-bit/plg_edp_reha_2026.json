@@ -40,6 +40,7 @@ const runtime = {
   selectedColor: null, // couleur choisie manuellement dans la palette (null = attribution automatique)
   selectedShape: null, // forme de comptage choisie manuellement (null = attribution automatique)
   selectedLineStyle: 'solid', // style de trait pour linéaire/surface/volume : 'solid'/'dashed'/'dotted'
+  currentVolumeHauteur: 1, // hauteur (m) choisie via la modale à la sélection de l'outil Volume
   viewport1: null,  // viewport scale=1 de la page actuellement affichée (pour conversions)
   zoomWarnedPages: new Set(), // pages "plan|numéro" déjà averties du zoom bridé (évite de spammer le toast)
   pdfBytes: {},      // planId -> ArrayBuffer original du PDF importé, gardé pour pouvoir l'embarquer dans une sauvegarde de projet
@@ -350,25 +351,12 @@ function applyActivePlanNiveauToComment(){
   }
   field.dataset.autoNiveau = niveau;
 }
-// Reprend automatiquement la dernière hauteur sous plafond utilisée sur ce niveau (outil
-// Volume), même logique de non-écrasement que pour le commentaire et le coefficient.
-function applyNiveauHauteur(){
-  const field = $('#fHauteur'); if(!field) return;
-  const p = getActivePlan();
-  const niveau = p ? (p.niveau||'') : '';
-  const known = niveau ? state.niveauHauteurs[niveau] : undefined;
-  if(known == null) return;
-  const isDefaultish = !field.value || parseFloat(field.value)===1 || field.value===field.dataset.autoHauteur;
-  if(isDefaultish){
-    field.value = known;
-    field.dataset.autoHauteur = String(known);
-  }
-}
-// Synchronise tous les champs qui dépendent du plan/niveau actif (commentaire, hauteur) —
-// à appeler chaque fois que le plan actif ou son niveau change.
+// Synchronise les champs qui dépendent du plan/niveau actif (commentaire) — à appeler chaque
+// fois que le plan actif ou son niveau change. La hauteur (outil Volume) n'est plus un champ
+// permanent du panneau : elle est demandée via une modale à la sélection de l'outil (voir
+// openVolumeHauteurModal), qui reprend elle-même la dernière hauteur du niveau.
 function applyActivePlanContext(){
   applyActivePlanNiveauToComment();
-  applyNiveauHauteur();
 }
 // Ouvre la fenêtre de saisie du niveau pour un plan donné (nouvel import ou modification depuis
 // la liste) ; retourne une promesse résolue une fois la fenêtre fermée (Valider ou Passer).
@@ -708,7 +696,9 @@ function computeDrawPdfPoint(c){
 // OUTILS DE MESURE
 // ============================================================
 // Sélectionne un outil de mesure par son nom (ex. 'lineaire') — factorisé pour être
-// appelable aussi bien par un clic sur un bouton que par un raccourci clavier.
+// appelable aussi bien par un clic sur un bouton que par un raccourci clavier. Pour l'outil
+// Volume, demande d'abord la hauteur via une modale (voir openVolumeHauteurModal) ; l'outil ne
+// s'active que si elle est validée. Les autres outils s'activent directement via activateTool.
 function selectTool(toolName){
   const btn = $$('.tool-btn').find(b=>b.dataset.tool===toolName);
   if(!btn) return;
@@ -717,6 +707,15 @@ function selectTool(toolName){
     toast('⚠ Étalonnez d’abord cette page du plan avant de saisir une mesure.');
     return;
   }
+  if(toolName==='volume'){
+    openVolumeHauteurModal().then(confirmed=>{ if(confirmed) activateTool(toolName); });
+    return;
+  }
+  activateTool(toolName);
+}
+function activateTool(toolName){
+  const btn = $$('.tool-btn').find(b=>b.dataset.tool===toolName);
+  if(!btn) return;
   cancelCurrentDraw();
   runtime.tool = toolName;
   if(runtime.selectedAnnotationId){ runtime.selectedAnnotationId = null; renderOverlay(); } // la sélection sur plan n'a de sens qu'en mode "Aucun"
@@ -731,11 +730,42 @@ function selectTool(toolName){
   if(!$('#fUnite').value || Object.values(autoUnits).includes($('#fUnite').value)){
     $('#fUnite').value = autoUnits[runtime.tool] || '';
   }
-  if(runtime.tool==='volume') applyNiveauHauteur();
 }
 $$('.tool-btn').forEach(btn=>{
   btn.addEventListener('click', ()=>selectTool(btn.dataset.tool));
 });
+
+// Demande la hauteur à appliquer aux volumes tracés avec l'outil Volume, préremplie avec la
+// dernière hauteur connue pour le niveau du plan actif (ou la dernière valeur choisie dans cette
+// session, sinon 1m par défaut). Résout à true si validée (et mémorise le choix dans
+// runtime.currentVolumeHauteur + state.niveauHauteurs), à false si annulée.
+function openVolumeHauteurModal(){
+  return new Promise(resolve=>{
+    const p = getActivePlan();
+    const niveau = p ? (p.niveau||'') : '';
+    const known = niveau ? state.niveauHauteurs[niveau] : undefined;
+    $('#volumeHauteurInput').value = known != null ? known : (runtime.currentVolumeHauteur || 1);
+    $('#modalVolumeHauteur').classList.add('show');
+    setTimeout(()=>{ $('#volumeHauteurInput').focus(); $('#volumeHauteurInput').select(); }, 50);
+    const okBtn = $('#volumeHauteurOk'), cancelBtn = $('#volumeHauteurCancel');
+    function cleanup(){
+      $('#modalVolumeHauteur').classList.remove('show');
+      okBtn.removeEventListener('click', onOk);
+      cancelBtn.removeEventListener('click', onCancel);
+    }
+    function onOk(){
+      const val = parseFloat($('#volumeHauteurInput').value);
+      if(!val || val<=0){ toast('Entrez une hauteur valide.'); return; }
+      runtime.currentVolumeHauteur = val;
+      if(niveau) state.niveauHauteurs[niveau] = val;
+      cleanup();
+      resolve(true);
+    }
+    function onCancel(){ cleanup(); resolve(false); }
+    okBtn.addEventListener('click', onOk);
+    cancelBtn.addEventListener('click', onCancel);
+  });
+}
 
 function selectCalibTool(){
   if(!getActivePlan()){ toast('Chargez un plan avant d’étalonner.'); return; }
@@ -1432,7 +1462,7 @@ function finishCurrentMeasure(){
   const unite = ($('#fUnite').value||'').trim() || (tool==='lineaire'?'ml':tool==='surface'?'m²':'m³');
   const coef = parseFloat($('#fCoef').value) || 1;
   const comment = ($('#fComment').value||'').trim();
-  const hauteur = tool==='volume' ? (parseFloat($('#fHauteur').value) || 1) : null;
+  const hauteur = tool==='volume' ? (runtime.currentVolumeHauteur || 1) : null;
   const lineWidth = parseFloat($('#fLineWidth').value) || 2.5;
   const lineStyle = runtime.selectedLineStyle || 'solid';
 
@@ -1984,13 +2014,19 @@ function buildMeasureRowHtml(m, seq){
       : '<br><span class="mini-edit-comment" data-id="'+m.id+'" title="Ajouter un commentaire" style="cursor:pointer;color:var(--muted);font-size:10px;">+ commentaire</span>');
   const seqLabel = seq ? '<span style="color:var(--muted);font-size:9.5px;margin-right:4px;" title="Ordre de saisie">#'+seq+'</span>' : '';
   const chapLabel = seq ? '<br><span style="color:var(--muted);font-size:9.5px;">'+escapeHtml(m.chapitre)+'</span>' : '';
+  // Hauteur (outil Volume uniquement) : plus de champ permanent dans le panneau (demandée par
+  // modale à la sélection de l'outil) — reste modifiable ici après coup, avec recalcul de la
+  // quantité (qté = surface × hauteur).
+  const hauteurLine = m.type!=='volume' ? '' : (locked
+    ? '<br><span style="color:var(--muted);font-size:9.5px;">h='+fmtNum(m.hauteur||0,2)+'m</span>'
+    : '<br><span class="mini-hauteur" data-id="'+m.id+'" title="Modifier la hauteur" style="cursor:pointer;color:var(--muted);font-size:9.5px;">h='+fmtNum(m.hauteur||0,2)+'m ✎</span>');
   return '<td>'+(locked?'':'<input type="checkbox" class="row-select" data-id="'+m.id+'">')+'</td>'+
     '<td>'+seqLabel+badge+'</td>'+
     '<td>'+dot+shapeDot+lockMark+'<span class="desig-text" data-id="'+m.id+'">'+escapeHtml(m.designation)+'</span>'+editIcon+starIcon+
     commentLine+
     (!m.calibrated ? '<br><span style="color:var(--accent);font-size:10px;">⚠ non étalonné</span>' : '')+
     chapLabel+'</td>'+
-    '<td class="qty">'+fmtNum(effQty)+'</td>'+
+    '<td class="qty">'+fmtNum(effQty)+hauteurLine+'</td>'+
     '<td>'+escapeHtml(m.unit)+'</td>'+
     '<td>'+(locked ? '' : '<span class="mini-del" data-id="'+m.id+'">✕</span>')+'</td>';
 }
@@ -2227,6 +2263,34 @@ $('#detailBody').addEventListener('click', (e)=>{
       if(done) return; done = true;
       const val = input.value.trim();
       if(val && val !== m.designation){ pushUndoSnapshot('Renommage désignation : '+m.designation+' → '+val); m.designation = val; }
+      renderTables(); renderOverlay();
+    };
+    input.addEventListener('blur', commit);
+    input.addEventListener('keydown', ev=>{ if(ev.key==='Enter'){ ev.preventDefault(); input.blur(); } });
+    return;
+  }
+  const hauteurEl = e.target.closest('.mini-hauteur');
+  if(hauteurEl){
+    const m = state.measures.find(x=>x.id===hauteurEl.dataset.id);
+    if(!m) return;
+    const td = hauteurEl.closest('td');
+    const input = document.createElement('input');
+    input.type = 'number'; input.step = '0.01'; input.min = '0'; input.value = m.hauteur||1;
+    input.style.width = '80px'; input.style.marginTop = '4px'; input.style.fontSize = '11px';
+    td.appendChild(document.createElement('br'));
+    td.appendChild(input); input.focus(); input.select();
+    let done = false;
+    const commit = ()=>{
+      if(done) return; done = true;
+      const val = parseFloat(input.value);
+      if(val && val>0 && val !== m.hauteur){
+        pushUndoSnapshot('Modification hauteur : '+m.designation);
+        const plan = state.plans.find(x=>x.id===m.planId);
+        const calib = plan ? plan.calib[m.page] : null;
+        m.hauteur = val;
+        m.qty = (calib ? m.rawQty * calib * calib : m.rawQty) * val;
+        if(plan && plan.niveau) state.niveauHauteurs[plan.niveau] = val;
+      }
       renderTables(); renderOverlay();
     };
     input.addEventListener('blur', commit);
@@ -3365,6 +3429,7 @@ const MODAL_CANCEL_BTN = {
   modalNewChapitre: 'newChapitreCancel',
   modalAnnotation: 'annotCancel',
   modalCalib: 'calibCancel',
+  modalVolumeHauteur: 'volumeHauteurCancel',
   modalLoad: 'loadCancel',
   modalExportPdf: 'exportPdfCancel',
   modalSaveOptions: 'saveOptionsCancel',
@@ -3387,6 +3452,7 @@ document.addEventListener('keydown', (e)=>{
   }
 });
 $('#calibDist').addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); $('#calibOk').click(); } });
+$('#volumeHauteurInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); $('#volumeHauteurOk').click(); } });
 $('#newChapitreInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); $('#newChapitreOk').click(); } });
 
 // "?" affiche l'aide-mémoire des raccourcis clavier (convention courante — Gmail, Slack, GitHub…)

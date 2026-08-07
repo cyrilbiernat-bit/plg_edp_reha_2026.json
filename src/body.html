@@ -213,9 +213,6 @@
       <label class="field"><span>Style de trait (linéaire/surface/volume)</span>
         <div class="line-style-row" id="lineStylePicker"></div>
       </label>
-      <label class="field" id="hauteurField"><span>Hauteur (m) — pour l'outil Volume</span>
-        <input type="number" id="fHauteur" value="1" step="0.01" min="0" placeholder="Ex : 2.50 (hauteur sous plafond)">
-      </label>
     </div>
   </div>
 </div>
@@ -276,6 +273,21 @@
     <div class="actions">
       <button id="calibCancel">Annuler</button>
       <button class="primary" id="calibOk">Valider</button>
+    </div>
+  </div>
+</div>
+
+<!-- ---------- Modal hauteur (outil Volume) ---------- -->
+<div class="modal-bg" id="modalVolumeHauteur">
+  <div class="modal">
+    <h3>▦ Hauteur du volume</h3>
+    <p style="font-size:12px; color:var(--muted); margin-top:-6px;">Hauteur sous plafond à appliquer aux volumes tracés avec cet outil.</p>
+    <label class="field"><span>Hauteur (m)</span>
+      <input type="number" id="volumeHauteurInput" step="0.01" min="0" placeholder="Ex : 2.50" autofocus>
+    </label>
+    <div class="actions">
+      <button id="volumeHauteurCancel">Annuler</button>
+      <button class="primary" id="volumeHauteurOk">Valider</button>
     </div>
   </div>
 </div>
