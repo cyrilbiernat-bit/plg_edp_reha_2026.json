@@ -243,7 +243,8 @@
     <div class="section-title">Banque d'articles</div>
     <input id="bankSearch" placeholder="Rechercher (mot-clé)…">
     <div id="bankList"></div>
-    <button class="btn small" id="btnNewArticle" style="width:100%;margin-top:10px;">+ Ajouter un article à la banque</button>
+    <button class="btn small" id="btnAddChapterBank" style="width:100%;margin-top:10px;">+ Ajouter un chapitre</button>
+    <button class="btn small" id="btnNewArticle" style="width:100%;margin-top:6px;">+ Ajouter un article à la banque</button>
   </div>
 
   <div class="col" id="colDoc">
@@ -1239,11 +1240,24 @@ document.getElementById('btnManageChapters').onclick = ()=>{
   document.getElementById('modalChapters').classList.add('show');
 };
 document.getElementById('chapClose').onclick = ()=> document.getElementById('modalChapters').classList.remove('show');
-document.getElementById('btnAddChap').onclick = ()=>{
+function addChapter(title){
   let n = 1;
   while(STATE.chapters.find(c=>c.id===String(n))) n++;
-  STATE.chapters.push({id:String(n), title:'Nouveau chapitre'});
+  STATE.chapters.push({id:String(n), title});
+  return STATE.chapters[STATE.chapters.length-1];
+}
+document.getElementById('btnAddChap').onclick = ()=>{
+  addChapter('Nouveau chapitre');
   renderChapterRows(); refreshAllChapterUI();
+};
+// Quick-add from the bank panel, next to "+ Ajouter un article à la banque" — same underlying
+// chapter list as the "🗂️ Chapitres" management modal, just reachable in one click while browsing the bank.
+document.getElementById('btnAddChapterBank').onclick = ()=>{
+  const title = prompt('Nom du nouveau chapitre :', '');
+  if(!title || !title.trim()) return;
+  addChapter(title.trim());
+  refreshAllChapterUI();
+  toast('Chapitre "'+title.trim()+'" ajouté à la banque');
 };
 
 /* ===================== IA — GÉNÉRATION ===================== */
