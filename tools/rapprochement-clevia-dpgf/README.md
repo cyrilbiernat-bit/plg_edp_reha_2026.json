@@ -73,6 +73,7 @@ python3 rapprocher_clevia_dpgf.py MonClasseur.xlsx \
   --target-col-designation E --target-col-quantite P --target-col-prix Q \
   --source-header-row 1 --target-header-row 1 \
   --report-sheet Rapport_Ecarts \
+  --context-columns F,G,H,I \
   -o DPGF_RAPPROCHEMENT_FINAL.xlsx
 ```
 
@@ -118,12 +119,20 @@ des options.
 8. **Onglet `Rapport_Ecarts`** généré automatiquement avec :
    - nombre total de lignes analysées et de désignations source ;
    - nombre de lignes mises à jour / ajoutées / non retrouvées ;
-   - liste détaillée des lignes ajoutées (ligne CLEVIA, désignation,
-     quantité, prix, ligne DPGF finale) ;
+   - liste détaillée des lignes mises à jour et des lignes ajoutées
+     (ligne CLEVIA, désignation, quantité, prix, ligne DPGF finale,
+     colonnes de contexte) ;
    - liste des doublons détectés avec justification et emplacement.
-9. **Conservation** des largeurs de colonnes, hauteurs de ligne,
-   fusions de cellules, volets figés, filtre automatique et niveaux de
-   regroupement de lignes.
+9. **Colonnes de contexte** (option `--context-columns`, défaut
+   `F,G,H,I`) : ces colonnes DPGF (unité, lot, chapitre, code
+   article...) sont recopiées telles quelles depuis la ligne voisine
+   sur chaque ligne insérée (au lieu d'être laissées vides), et leurs
+   valeurs sont reprises dans l'onglet `Rapport_Ecarts` (pour les
+   lignes mises à jour comme pour les lignes ajoutées), afin de
+   permettre une comparaison visuelle complète entre CLEVIA et DPGF.
+10. **Conservation** des largeurs de colonnes, hauteurs de ligne,
+    fusions de cellules, volets figés, filtre automatique et niveaux
+    de regroupement de lignes.
 
 ## Limites connues (best effort)
 

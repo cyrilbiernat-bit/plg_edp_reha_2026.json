@@ -75,17 +75,21 @@ function buildDemoWorkbook() {
   setStr("P1", "Quantité");
   setStr("Q1", "Prix U.");
 
-  function dataRow(row, designation, qty, prix, montantRow) {
+  function dataRow(row, designation, qty, prix, montantRow, unite, lot, chapitre, code) {
     setStr("E" + row, designation);
+    if (unite !== undefined) setStr("F" + row, unite);
+    if (lot !== undefined) setStr("G" + row, lot);
+    if (chapitre !== undefined) setStr("H" + row, chapitre);
+    if (code !== undefined) setStr("I" + row, code);
     setNum("P" + row, qty);
     setNum("Q" + row, prix);
     setFormula("R" + row, "P" + montantRow + "*Q" + montantRow);
   }
 
-  dataRow(2, "Tube cuivre 22mm", 80, 12.0, 2);
-  dataRow(3, "VANNE D'ARRÊT 1/2\"", 4, 40.0, 3);
-  dataRow(4, "Coude PVC 32mm", 10, 3.0, 4);
-  dataRow(5, "Coude PVC 32mm", 12, 3.0, 5);
+  dataRow(2, "Tube cuivre 22mm", 80, 12.0, 2, "u", "Lot 1", "Chap A", "ART-002");
+  dataRow(3, "VANNE D'ARRÊT 1/2\"", 4, 40.0, 3, "u", "Lot 1", "Chap A", "ART-003");
+  dataRow(4, "Coude PVC 32mm", 10, 3.0, 4, "u", "Lot 2", "Chap B", "ART-004");
+  dataRow(5, "Coude PVC 32mm", 12, 3.0, 5, "u", "Lot 2", "Chap B", "ART-005");
 
   setStr("E6", "SOUS-TOTAL");
   setFormula("R6", "SUM(R2:R5)");
@@ -160,8 +164,37 @@ if (totalRow !== null && subtotalRow !== null) {
   check(cellFormula("R" + totalRow) === "DPGF!R" + subtotalRow, "référence de feuille non décalée correctement : " + cellFormula("R" + totalRow));
 }
 
+// Colonnes de contexte F/G/H/I : les lignes insérées doivent reprendre les
+// valeurs de la ligne voisine (unité, lot, chapitre, code article).
+function contextOf(row) {
+  return [cellVal("F" + row), cellVal("G" + row), cellVal("H" + row), cellVal("I" + row)];
+}
+check(
+  JSON.stringify(contextOf(4)) === JSON.stringify(["u", "Lot 1", "Chap A", "ART-003"]),
+  "contexte F/G/H/I non recopié pour la ligne insérée Radiateur (4) : " + JSON.stringify(contextOf(4))
+);
+check(
+  JSON.stringify(contextOf(7)) === JSON.stringify(["u", "Lot 2", "Chap B", "ART-005"]),
+  "contexte F/G/H/I non recopié pour la ligne insérée Pompe (7) : " + JSON.stringify(contextOf(7))
+);
+check(
+  JSON.stringify(contextOf(2)) === JSON.stringify(["u", "Lot 1", "Chap A", "ART-002"]),
+  "contexte altéré pour la ligne 2 : " + JSON.stringify(contextOf(2))
+);
+check(
+  JSON.stringify(contextOf(5)) === JSON.stringify(["u", "Lot 2", "Chap B", "ART-004"]),
+  "contexte altéré pour la ligne 5 : " + JSON.stringify(contextOf(5))
+);
+
 // Rapport_Ecarts
 check(wb.SheetNames.indexOf("Rapport_Ecarts") !== -1, "onglet Rapport_Ecarts manquant");
+var wsRep = wb.Sheets["Rapport_Ecarts"];
+var contextHeaderCount = 0;
+Object.keys(wsRep).forEach(function (addr) {
+  if (addr[0] === "!") return;
+  if (wsRep[addr].v === "DPGF colonne F (contexte)") contextHeaderCount += 1;
+});
+check(contextHeaderCount === 2, "en-tête 'DPGF colonne F (contexte)' attendu 2 fois (maj + ajout) dans le rapport, trouvé " + contextHeaderCount);
 
 // Largeur de colonne conservée
 check(ws["!cols"] && ws["!cols"][4] && ws["!cols"][4].wch === 42, "largeur de colonne E non conservée");

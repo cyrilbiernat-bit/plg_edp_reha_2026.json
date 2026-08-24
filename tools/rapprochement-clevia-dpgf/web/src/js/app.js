@@ -57,6 +57,13 @@
       targetColDesignation: document.getElementById("targetColDesignation").value.trim().toUpperCase(),
       targetColQuantite: document.getElementById("targetColQuantite").value.trim().toUpperCase(),
       targetColPrix: document.getElementById("targetColPrix").value.trim().toUpperCase(),
+      contextColumns: document
+        .getElementById("contextColumns")
+        .value.split(",")
+        .map(function (c) {
+          return c.trim().toUpperCase();
+        })
+        .filter(Boolean),
     };
   }
 

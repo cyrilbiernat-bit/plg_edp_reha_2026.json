@@ -14,7 +14,12 @@ navigateur (JavaScript).
 1. Déposez ou choisissez le classeur Excel (contenant les onglets
    `CLEVIA` et `DPGF`).
 2. Vérifiez/ajustez si besoin les options avancées (noms d'onglets,
-   colonnes, lignes d'en-tête, nom du fichier de sortie).
+   colonnes, lignes d'en-tête, colonnes de contexte, nom du fichier de
+   sortie). Les « colonnes de contexte » (F, G, H, I par défaut) sont
+   des colonnes DPGF additionnelles (unité, lot, chapitre, code
+   article...) qui sont recopiées depuis la ligne voisine sur chaque
+   ligne insérée et reprises dans le rapport, pour permettre la
+   comparaison visuelle entre CLEVIA et DPGF.
 3. Cliquez sur **Lancer le rapprochement**.
 4. Le fichier `DPGF_RAPPROCHEMENT_FINAL.xlsx` (ou le nom choisi) se
    télécharge automatiquement ; le bouton "Télécharger le résultat"

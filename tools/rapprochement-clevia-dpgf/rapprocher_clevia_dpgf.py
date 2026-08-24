@@ -73,6 +73,14 @@ DEFAULT_TARGET_COL_PRIX = "Q"
 DEFAULT_OUTPUT_FILENAME = "DPGF_RAPPROCHEMENT_FINAL.xlsx"
 DEFAULT_REPORT_SHEET = "Rapport_Ecarts"
 
+# Colonnes "de contexte" du DPGF (unité, lot, chapitre, code article...) à
+# recopier telles quelles (valeur, pas seulement le style) depuis la ligne
+# voisine sur chaque ligne insérée, afin que ces colonnes restent cohérentes
+# et permettent la comparaison visuelle avec les lignes existantes. Une
+# formule présente dans ces colonnes reste traduite (comme pour les autres
+# colonnes) plutôt que recopiée telle quelle.
+DEFAULT_CONTEXT_COLUMNS = ["F", "G", "H", "I"]
+
 RED_FONT_COLOR = "FFCC0000"       # police rouge
 RED_FILL_COLOR = "FFFDE0E0"       # fond rouge clair
 
@@ -129,6 +137,7 @@ class SourceRow:
 class MatchResult:
     source: SourceRow
     target_row: int
+    context_values: Dict[str, object] = field(default_factory=dict)
 
 
 @dataclass
@@ -146,6 +155,7 @@ class InsertedItem:
     source: SourceRow
     anchor_old_row: int
     final_row: int = 0
+    context_values: Dict[str, object] = field(default_factory=dict)
 
 
 @dataclass
@@ -459,11 +469,18 @@ def rebuild_target_sheet(
     col_quantite: str,
     col_prix: str,
     max_col: int,
+    context_columns: Optional[List[str]] = None,
+    target_header_row: int = 0,
     verbose: bool = False,
 ) -> Worksheet:
     col_d = column_index_from_string(col_designation)
     col_q = column_index_from_string(col_quantite)
     col_p = column_index_from_string(col_prix)
+    context_cols = {
+        column_index_from_string(c)
+        for c in (context_columns or [])
+        if column_index_from_string(c) not in (col_d, col_q, col_p)
+    }
 
     max_old_row = ws.max_row
     original_title = ws.title
@@ -506,6 +523,8 @@ def rebuild_target_sheet(
             dst_cell = new_ws.cell(dst_row, col)
             dst_cell.value = src_cell.value
             _copy_cell_style(src_cell, dst_cell)
+            if match is not None and col in context_cols:
+                match.context_values[get_column_letter(col)] = src_cell.value
         if match is not None:
             new_ws.cell(dst_row, col_q).value = match.source.quantite
             new_ws.cell(dst_row, col_p).value = match.source.prix
@@ -518,8 +537,15 @@ def rebuild_target_sheet(
         candidate = final_row - 1
         if candidate >= 1:
             if candidate in new_to_old:
-                return ws, new_to_old[candidate]
-            return new_ws, candidate
+                old_candidate = new_to_old[candidate]
+                # La ligne d'en-tête ne contient généralement aucune valeur
+                # de contexte (F/G/H/I...) : mieux vaut chercher la
+                # prochaine ligne de données réelle que d'en hériter des
+                # colonnes vides.
+                if old_candidate > target_header_row:
+                    return ws, old_candidate
+            else:
+                return new_ws, candidate
         candidate = final_row + 1
         while candidate <= total_final_rows:
             if candidate in new_to_old:
@@ -555,6 +581,12 @@ def rebuild_target_sheet(
                         dst_cell.value = translated
                     except Exception:
                         pass
+                elif col in context_cols and tmpl_cell.data_type != "f":
+                    # Colonne de contexte (unité, lot, chapitre...) : on
+                    # recopie la valeur telle quelle depuis la ligne voisine,
+                    # pour rester cohérent et permettre la comparaison.
+                    dst_cell.value = tmpl_cell.value
+                    item.context_values[get_column_letter(col)] = tmpl_cell.value
 
         new_ws.cell(final_row, col_d).value = item.source.designation_raw
         new_ws.cell(final_row, col_q).value = item.source.quantite
@@ -632,7 +664,10 @@ def write_report_sheet(
     report_sheet_name: str,
     source_sheet_name: str,
     target_sheet_name: str,
+    context_columns: Optional[List[str]] = None,
 ) -> None:
+    context_columns = context_columns or []
+
     if report_sheet_name in workbook.sheetnames:
         del workbook[report_sheet_name]
     ws = workbook.create_sheet(report_sheet_name)
@@ -664,53 +699,75 @@ def write_report_sheet(
         ws.cell(r, 2, value)
         r += 1
 
-    r += 2
-    ws.cell(r, 1, "Lignes ajoutées dans DPGF").font = Font(bold=True, size=12)
-    r += 1
-    headers = [
-        "Ligne CLEVIA",
-        "Désignation",
-        "Quantité",
-        "Prix unitaire",
-        "Ligne DPGF insérée",
-    ]
-    for c, h in enumerate(headers, start=1):
-        cell = ws.cell(r, c, h)
-        cell.font = bold
-        cell.fill = header_fill
-    r += 1
-    for item in sorted(result.inserted, key=lambda it: it.final_row):
-        ws.cell(r, 1, item.source.row)
-        ws.cell(r, 2, item.source.designation_raw)
-        ws.cell(r, 3, item.source.quantite)
-        ws.cell(r, 4, item.source.prix)
-        ws.cell(r, 5, item.final_row)
+    def write_table(title, headers, rows_iter):
+        nonlocal r
+        r += 2
+        ws.cell(r, 1, title).font = Font(bold=True, size=12)
         r += 1
-
-    r += 2
-    ws.cell(r, 1, "Doublons de désignation détectés").font = Font(bold=True, size=12)
-    r += 1
-    headers = [
-        "Désignation",
-        "Ligne CLEVIA source",
-        "Lignes DPGF candidates",
-        "Ligne DPGF retenue",
-        "Justification",
-    ]
-    for c, h in enumerate(headers, start=1):
-        cell = ws.cell(r, c, h)
-        cell.font = bold
-        cell.fill = header_fill
-    r += 1
-    for dup in result.duplicates:
-        ws.cell(r, 1, dup.designation_raw)
-        ws.cell(r, 2, dup.source_row)
-        ws.cell(r, 3, ", ".join(str(x) for x in dup.candidate_rows))
-        ws.cell(r, 4, dup.chosen_row)
-        ws.cell(r, 5, dup.remark)
+        for c, h in enumerate(headers, start=1):
+            cell = ws.cell(r, c, h)
+            cell.font = bold
+            cell.fill = header_fill
         r += 1
+        for row_values in rows_iter:
+            for c, v in enumerate(row_values, start=1):
+                ws.cell(r, c, v)
+            r += 1
 
-    widths = [30, 55, 14, 16, 60]
+    context_headers = [f"DPGF colonne {c} (contexte)" for c in context_columns]
+
+    def updated_rows():
+        for m in sorted(result.matches, key=lambda x: x.target_row):
+            row = [
+                m.source.row,
+                m.source.designation_raw,
+                m.source.quantite,
+                m.source.prix,
+                m.target_row,
+            ]
+            row.extend(m.context_values.get(c) for c in context_columns)
+            yield row
+
+    def inserted_rows():
+        for item in sorted(result.inserted, key=lambda it: it.final_row):
+            row = [
+                item.source.row,
+                item.source.designation_raw,
+                item.source.quantite,
+                item.source.prix,
+                item.final_row,
+            ]
+            row.extend(item.context_values.get(c) for c in context_columns)
+            yield row
+
+    write_table(
+        "Lignes mises à jour dans DPGF",
+        ["Ligne CLEVIA", "Désignation", "Quantité", "Prix unitaire", "Ligne DPGF"] + context_headers,
+        updated_rows(),
+    )
+
+    write_table(
+        "Lignes ajoutées dans DPGF",
+        ["Ligne CLEVIA", "Désignation", "Quantité", "Prix unitaire", "Ligne DPGF insérée"] + context_headers,
+        inserted_rows(),
+    )
+
+    write_table(
+        "Doublons de désignation détectés",
+        ["Désignation", "Ligne CLEVIA source", "Lignes DPGF candidates", "Ligne DPGF retenue", "Justification"],
+        (
+            [
+                dup.designation_raw,
+                dup.source_row,
+                ", ".join(str(x) for x in dup.candidate_rows),
+                dup.chosen_row,
+                dup.remark,
+            ]
+            for dup in result.duplicates
+        ),
+    )
+
+    widths = [16, 55, 12, 14, 16] + [22] * len(context_columns)
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(i)].width = w
 
@@ -733,8 +790,10 @@ def run_reconciliation(
     target_col_quantite: str = DEFAULT_TARGET_COL_QUANTITE,
     target_col_prix: str = DEFAULT_TARGET_COL_PRIX,
     report_sheet: str = DEFAULT_REPORT_SHEET,
+    context_columns: Optional[List[str]] = None,
     verbose: bool = True,
 ) -> ReconciliationResult:
+    context_columns = list(DEFAULT_CONTEXT_COLUMNS) if context_columns is None else list(context_columns)
     if verbose:
         print(f"Lecture du classeur : {input_path}")
     wb = load_workbook(input_path, data_only=False)
@@ -771,6 +830,8 @@ def run_reconciliation(
 
     max_old_row = ws_target.max_row
     max_col = ws_target.max_column
+    if context_columns:
+        max_col = max([max_col] + [column_index_from_string(c) for c in context_columns])
     old_to_new, inserts_after = build_insertion_plan(result.inserted, max_old_row)
 
     if verbose:
@@ -791,12 +852,14 @@ def run_reconciliation(
         target_col_quantite,
         target_col_prix,
         max_col,
+        context_columns=context_columns,
+        target_header_row=target_header_row,
         verbose=verbose,
     )
 
     if verbose:
         print(f"Génération de l'onglet {report_sheet}...")
-    write_report_sheet(wb, result, report_sheet, source_sheet, target_sheet)
+    write_report_sheet(wb, result, report_sheet, source_sheet, target_sheet, context_columns=context_columns)
 
     if verbose:
         print(f"Enregistrement du fichier final : {output_path}")
@@ -835,6 +898,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--target-col-quantite", default=DEFAULT_TARGET_COL_QUANTITE)
     parser.add_argument("--target-col-prix", default=DEFAULT_TARGET_COL_PRIX)
     parser.add_argument("--report-sheet", default=DEFAULT_REPORT_SHEET)
+    parser.add_argument(
+        "--context-columns",
+        default=",".join(DEFAULT_CONTEXT_COLUMNS),
+        help=(
+            "Colonnes DPGF supplémentaires (unité, lot, chapitre, code "
+            "article...) à recopier depuis la ligne voisine sur chaque "
+            "ligne insérée, et à afficher dans le rapport pour permettre "
+            f"la comparaison. Liste séparée par des virgules (défaut : "
+            f"{','.join(DEFAULT_CONTEXT_COLUMNS)}). Laisser vide (\"\") pour désactiver."
+        ),
+    )
     parser.add_argument("-q", "--quiet", action="store_true", help="Désactive les messages de progression")
     return parser
 
@@ -857,6 +931,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             target_col_quantite=args.target_col_quantite,
             target_col_prix=args.target_col_prix,
             report_sheet=args.report_sheet,
+            context_columns=[c.strip().upper() for c in args.context_columns.split(",") if c.strip()],
             verbose=not args.quiet,
         )
     except Exception as exc:  # noqa: BLE001

@@ -48,19 +48,23 @@ def build_demo_workbook(path: str) -> None:
     headers[16] = "Prix U."      # Q
     ws_dpgf.append(headers)
 
-    def dpgf_row(designation, qty, prix, montant_row):
+    def dpgf_row(designation, qty, prix, montant_row, unite=None, lot=None, chapitre=None, code=None):
         row = [None] * 18
         row[4] = designation
+        row[5] = unite     # F : colonne de contexte (unité)
+        row[6] = lot       # G : colonne de contexte (lot)
+        row[7] = chapitre  # H : colonne de contexte (chapitre)
+        row[8] = code      # I : colonne de contexte (code article)
         row[15] = qty
         row[16] = prix
         row[17] = f"=P{montant_row}*Q{montant_row}"
         return row
 
-    # ligne 2..: bordereau existant
-    ws_dpgf.append(dpgf_row("Tube cuivre 22mm", 80, 12.0, 2))
-    ws_dpgf.append(dpgf_row("VANNE D'ARRÊT 1/2\"", 4, 40.0, 3))
-    ws_dpgf.append(dpgf_row("Coude PVC 32mm", 10, 3.0, 4))
-    ws_dpgf.append(dpgf_row("Coude PVC 32mm", 12, 3.0, 5))
+    # ligne 2..: bordereau existant (colonnes F/G/H/I = contexte à vérifier)
+    ws_dpgf.append(dpgf_row("Tube cuivre 22mm", 80, 12.0, 2, "u", "Lot 1", "Chap A", "ART-002"))
+    ws_dpgf.append(dpgf_row("VANNE D'ARRÊT 1/2\"", 4, 40.0, 3, "u", "Lot 1", "Chap A", "ART-003"))
+    ws_dpgf.append(dpgf_row("Coude PVC 32mm", 10, 3.0, 4, "u", "Lot 2", "Chap B", "ART-004"))
+    ws_dpgf.append(dpgf_row("Coude PVC 32mm", 12, 3.0, 5, "u", "Lot 2", "Chap B", "ART-005"))
     # ligne de sous-total (désignation vide, formule SUM sur R2:R5)
     subtotal = [None] * 18
     subtotal[17] = "=SUM(R2:R5)"
@@ -213,6 +217,38 @@ def main() -> int:
     check(values.get("Nombre de lignes DPGF mises à jour") == 4, "compteur maj incorrect dans le rapport")
     check(values.get("Nombre de lignes ajoutées dans DPGF") == 2, "compteur ajout incorrect dans le rapport")
     check(values.get("Nombre de doublons de désignation détectés") == 1, "compteur doublons incorrect dans le rapport")
+
+    # 8bis) Colonnes de contexte F/G/H/I : les lignes insérées doivent
+    #       reprendre les valeurs de la ligne voisine (unité, lot,
+    #       chapitre, code article), pour permettre la comparaison.
+    def context_of(row):
+        return (ws.cell(row, 6).value, ws.cell(row, 7).value, ws.cell(row, 8).value, ws.cell(row, 9).value)
+
+    check(
+        context_of(4) == ("u", "Lot 1", "Chap A", "ART-003"),
+        f"contexte F/G/H/I non recopié pour la ligne insérée Radiateur (4) : {context_of(4)}",
+    )
+    check(
+        context_of(7) == ("u", "Lot 2", "Chap B", "ART-005"),
+        f"contexte F/G/H/I non recopié pour la ligne insérée Pompe (7) : {context_of(7)}",
+    )
+    # Les lignes existantes gardent leur propre contexte, inchangé.
+    check(context_of(2) == ("u", "Lot 1", "Chap A", "ART-002"), f"contexte altéré pour la ligne 2 : {context_of(2)}")
+    check(context_of(5) == ("u", "Lot 2", "Chap B", "ART-004"), f"contexte altéré pour la ligne 5 : {context_of(5)}")
+
+    # 8ter) Ces colonnes de contexte doivent aussi apparaître dans le
+    #       rapport, pour les lignes mises à jour comme pour les lignes
+    #       ajoutées.
+    header_row_updated = None
+    header_row_inserted = None
+    for r in range(1, ws_rep.max_row + 1):
+        if ws_rep.cell(r, 1).value == "Ligne CLEVIA" and ws_rep.cell(r, 6).value == "DPGF colonne F (contexte)":
+            if header_row_updated is None:
+                header_row_updated = r
+            else:
+                header_row_inserted = r
+    check(header_row_updated is not None, "en-tête des colonnes de contexte manquant dans la table des lignes mises à jour")
+    check(header_row_inserted is not None, "en-tête des colonnes de contexte manquant dans la table des lignes ajoutées")
 
     # 9) Largeur de colonne E conservée
     check(

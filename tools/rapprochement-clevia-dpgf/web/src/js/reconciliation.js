@@ -131,7 +131,7 @@
       });
 
       if (candidates.length === 0) {
-        inserted.push({ source: src, anchorOldRow: lastAssignedRow, finalRow: 0 });
+        inserted.push({ source: src, anchorOldRow: lastAssignedRow, finalRow: 0, contextValues: {} });
         return;
       }
 
@@ -156,7 +156,7 @@
       }
 
       usedTargetRows[chosen] = true;
-      matches.push({ source: src, targetRow: chosen });
+      matches.push({ source: src, targetRow: chosen, contextValues: {} });
       lastAssignedRow = chosen;
     });
 
@@ -319,12 +319,17 @@
     });
   }
 
-  function rebuildTargetSheet(workbook, targetSheetName, matches, insertsAfter, oldToNew, totalFinalRows, colDesignation, colQuantite, colPrix, maxCol, onProgress) {
+  function rebuildTargetSheet(workbook, targetSheetName, matches, insertsAfter, oldToNew, totalFinalRows, colDesignation, colQuantite, colPrix, maxCol, contextColumns, targetHeaderRow, onProgress) {
     var ws = workbook.Sheets[targetSheetName];
     var maxOldRow = sheetMaxRow(ws);
     var colD = colLetterToIndex(colDesignation);
     var colQ = colLetterToIndex(colQuantite);
     var colP = colLetterToIndex(colPrix);
+    var contextCols = (contextColumns || [])
+      .map(colLetterToIndex)
+      .filter(function (c) {
+        return c !== colD && c !== colQ && c !== colP;
+      });
 
     var matchesByRow = {};
     matches.forEach(function (m) {
@@ -345,6 +350,9 @@
         if (!srcCell) continue;
         var dstCell = cloneCell(srcCell);
         newWs[cellAddr(dstRow, col)] = dstCell;
+        if (match && contextCols.indexOf(col) !== -1) {
+          match.contextValues[colIndexToLetter(col)] = srcCell.v;
+        }
       }
       if (match) {
         setCellValue(newWs, dstRow, colQ, match.source.quantite);
@@ -355,8 +363,14 @@
     function styleTemplateFor(finalRow) {
       var candidate = finalRow - 1;
       if (candidate >= 1) {
-        if (candidate in newToOld) return { sheet: "old", row: newToOld[candidate] };
-        return { sheet: "new", row: candidate };
+        if (candidate in newToOld) {
+          var oldCandidate = newToOld[candidate];
+          // La ligne d'en-tête n'a généralement aucune valeur de contexte
+          // (F/G/H/I...) : mieux vaut chercher la prochaine ligne réelle.
+          if (oldCandidate > targetHeaderRow) return { sheet: "old", row: oldCandidate };
+        } else {
+          return { sheet: "new", row: candidate };
+        }
       }
       candidate = finalRow + 1;
       while (candidate <= totalFinalRows) {
@@ -378,6 +392,11 @@
         if (dstCell.f !== undefined && col !== colD && col !== colQ && col !== colP) {
           dstCell.f = translateFormulaByRowOffset(dstCell.f, colIndexToLetter(col), tmplOriginRow, finalRow);
           delete dstCell.v;
+        } else if (dstCell.f === undefined && contextCols.indexOf(col) !== -1) {
+          // Colonne de contexte (unité, lot, chapitre...) : on recopie la
+          // valeur telle quelle depuis la ligne voisine, pour rester
+          // cohérent et permettre la comparaison.
+          item.contextValues[colIndexToLetter(col)] = dstCell.v;
         }
         newWs[cellAddr(finalRow, col)] = dstCell;
       }
@@ -464,9 +483,9 @@
   // Onglet Rapport_Ecarts
   // -------------------------------------------------------------------
 
-  function writeReportSheet(workbook, result, reportSheetName, sourceSheetName, targetSheetName) {
+  function writeReportSheet(workbook, result, reportSheetName, sourceSheetName, targetSheetName, contextColumns) {
+    contextColumns = contextColumns || [];
     var ws = {};
-    var boldStyle = { font: { bold: true } };
     var headerStyle = { font: { bold: true }, fill: { patternType: "solid", fgColor: { rgb: REPORT_HEADER_FILL_RGB } } };
 
     function setStr(row, col, text, style) {
@@ -509,46 +528,80 @@
       r += 1;
     });
 
-    r += 2;
-    setStr(r, 1, "Lignes ajoutées dans DPGF", { font: { bold: true, sz: 12 } });
-    r += 1;
-    ["Ligne CLEVIA", "Désignation", "Quantité", "Prix unitaire", "Ligne DPGF insérée"].forEach(function (h, i) {
-      setStr(r, i + 1, h, headerStyle);
+    var contextHeaders = contextColumns.map(function (c) {
+      return "DPGF colonne " + c + " (contexte)";
     });
-    r += 1;
-    result.inserted
+
+    function writeTable(title, headers, rowsIter) {
+      r += 2;
+      setStr(r, 1, title, { font: { bold: true, sz: 12 } });
+      r += 1;
+      headers.forEach(function (h, i) {
+        setStr(r, i + 1, h, headerStyle);
+      });
+      r += 1;
+      rowsIter.forEach(function (rowValues) {
+        rowValues.forEach(function (v, i) {
+          setAny(r, i + 1, v);
+        });
+        r += 1;
+      });
+    }
+
+    var updatedRows = result.matches
+      .slice()
+      .sort(function (a, b) {
+        return a.targetRow - b.targetRow;
+      })
+      .map(function (m) {
+        var row = [m.source.row, m.source.designationRaw, m.source.quantite, m.source.prix, m.targetRow];
+        contextColumns.forEach(function (c) {
+          row.push(m.contextValues[c]);
+        });
+        return row;
+      });
+
+    var insertedRows = result.inserted
       .slice()
       .sort(function (a, b) {
         return a.finalRow - b.finalRow;
       })
-      .forEach(function (item) {
-        setNum(r, 1, item.source.row);
-        setStr(r, 2, item.source.designationRaw);
-        setAny(r, 3, item.source.quantite);
-        setAny(r, 4, item.source.prix);
-        setNum(r, 5, item.finalRow);
-        r += 1;
+      .map(function (item) {
+        var row = [item.source.row, item.source.designationRaw, item.source.quantite, item.source.prix, item.finalRow];
+        contextColumns.forEach(function (c) {
+          row.push(item.contextValues[c]);
+        });
+        return row;
       });
 
-    r += 2;
-    setStr(r, 1, "Doublons de désignation détectés", { font: { bold: true, sz: 12 } });
-    r += 1;
-    ["Désignation", "Ligne CLEVIA source", "Lignes DPGF candidates", "Ligne DPGF retenue", "Justification"].forEach(function (h, i) {
-      setStr(r, i + 1, h, headerStyle);
-    });
-    r += 1;
-    result.duplicates.forEach(function (dup) {
-      setStr(r, 1, dup.designationRaw);
-      setNum(r, 2, dup.sourceRow);
-      setStr(r, 3, dup.candidateRows.join(", "));
-      setNum(r, 4, dup.chosenRow);
-      setStr(r, 5, dup.remark);
-      r += 1;
+    var duplicateRows = result.duplicates.map(function (dup) {
+      return [dup.designationRaw, dup.sourceRow, dup.candidateRows.join(", "), dup.chosenRow, dup.remark];
     });
 
+    writeTable(
+      "Lignes mises à jour dans DPGF",
+      ["Ligne CLEVIA", "Désignation", "Quantité", "Prix unitaire", "Ligne DPGF"].concat(contextHeaders),
+      updatedRows
+    );
+    writeTable(
+      "Lignes ajoutées dans DPGF",
+      ["Ligne CLEVIA", "Désignation", "Quantité", "Prix unitaire", "Ligne DPGF insérée"].concat(contextHeaders),
+      insertedRows
+    );
+    writeTable(
+      "Doublons de désignation détectés",
+      ["Désignation", "Ligne CLEVIA source", "Lignes DPGF candidates", "Ligne DPGF retenue", "Justification"],
+      duplicateRows
+    );
+
     var maxRow = r;
-    ws["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(maxRow, 1) - 1, c: 4 } });
-    ws["!cols"] = [{ wch: 30 }, { wch: 55 }, { wch: 14 }, { wch: 16 }, { wch: 60 }];
+    var maxCol = 4 + contextColumns.length;
+    ws["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(maxRow, 1) - 1, c: maxCol } });
+    var cols = [{ wch: 16 }, { wch: 55 }, { wch: 12 }, { wch: 14 }, { wch: 16 }];
+    contextColumns.forEach(function () {
+      cols.push({ wch: 22 });
+    });
+    ws["!cols"] = cols;
 
     if (workbook.SheetNames.indexOf(reportSheetName) !== -1) {
       delete workbook.Sheets[reportSheetName];
@@ -576,6 +629,7 @@
         targetColQuantite: "P",
         targetColPrix: "Q",
         reportSheet: "Rapport_Ecarts",
+        contextColumns: ["F", "G", "H", "I"],
         onLog: function () {},
       },
       options || {}
@@ -610,6 +664,9 @@
 
     var maxOldRow = sheetMaxRow(wsTarget);
     var maxCol = sheetMaxCol(wsTarget);
+    (opts.contextColumns || []).forEach(function (c) {
+      maxCol = Math.max(maxCol, colLetterToIndex(c));
+    });
     var plan = buildInsertionPlan(result.inserted, maxOldRow);
 
     opts.onLog("Décalage préalable des formules existantes du DPGF...");
@@ -628,13 +685,15 @@
       opts.targetColQuantite,
       opts.targetColPrix,
       maxCol,
+      opts.contextColumns,
+      opts.targetHeaderRow,
       function (done, total) {
         opts.onLog("  ... " + done + "/" + total + " lignes DPGF traitées");
       }
     );
 
     opts.onLog("Génération de l'onglet " + opts.reportSheet + "...");
-    writeReportSheet(workbook, result, opts.reportSheet, opts.sourceSheet, opts.targetSheet);
+    writeReportSheet(workbook, result, opts.reportSheet, opts.sourceSheet, opts.targetSheet, opts.contextColumns);
 
     opts.onLog("Terminé.");
     return result;
