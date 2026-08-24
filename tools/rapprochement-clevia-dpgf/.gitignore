@@ -1,0 +1,7 @@
+tests/_demo_input.xlsx
+tests/_demo_output.xlsx
+tests/_perf_input.xlsx
+tests/_perf_output.xlsx
+DPGF_RAPPROCHEMENT_FINAL.xlsx
+__pycache__/
+*.pyc
