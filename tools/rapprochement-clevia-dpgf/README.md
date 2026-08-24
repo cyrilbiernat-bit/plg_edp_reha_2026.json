@@ -1,11 +1,27 @@
 # Rapprochement automatisé CLEVIA → DPGF
 
-Script Python autonome qui exécute, sur le fichier Excel réel, le
-rapprochement décrit dans le cahier des charges (onglet source
-`CLEVIA` → onglet cible `DPGF`), sans les limites de taille d'une
-conversation. Conçu pour traiter en quelques secondes/minutes des
-bordereaux de 15 000+ lignes côté CLEVIA et plusieurs milliers de
-lignes côté DPGF.
+Outil qui exécute, sur le fichier Excel réel, le rapprochement décrit
+dans le cahier des charges (onglet source `CLEVIA` → onglet cible
+`DPGF`), sans les limites de taille d'une conversation. Conçu pour
+traiter en quelques secondes des bordereaux de 15 000+ lignes côté
+CLEVIA et plusieurs milliers de lignes côté DPGF.
+
+Deux versions équivalentes, au choix :
+
+- **Version HTML (navigateur, sans installation)** : voir
+  [`web/README.md`](web/README.md). Ouvrir
+  [`web/dist/rapprochement_clevia_dpgf.html`](web/dist/rapprochement_clevia_dpgf.html)
+  dans un navigateur, déposer le classeur, cliquer sur "Lancer le
+  rapprochement" — tout se fait localement, rien n'est envoyé sur un
+  serveur. **Recommandé pour un usage ponctuel/non technique.**
+- **Version ligne de commande (Python)** : décrite ci-dessous. Utile
+  pour l'automatisation ou l'intégration dans un pipeline.
+
+Les deux versions implémentent exactement la même logique (même
+algorithme de rapprochement, mêmes règles de mise en forme) et sont
+testées de façon croisée (le fichier produit par la version HTML a été
+vérifié avec `openpyxl`, la bibliothèque utilisée par la version
+Python).
 
 ## Pourquoi ce script plutôt qu'un traitement manuel ligne par ligne
 
@@ -24,14 +40,16 @@ fichier :
 - aucune limite de "longueur de réponse" puisqu'il n'y a pas de
   génération de texte : le résultat est un fichier `.xlsx`.
 
-## Installation
+## Version ligne de commande (Python)
+
+### Installation
 
 ```bash
 cd tools/rapprochement-clevia-dpgf
 python3 -m pip install -r requirements.txt
 ```
 
-## Utilisation
+### Utilisation
 
 ```bash
 python3 rapprocher_clevia_dpgf.py MonClasseur.xlsx -o DPGF_RAPPROCHEMENT_FINAL.xlsx
