@@ -1,0 +1,124 @@
+<div class="page">
+  <header class="app-header">
+    <h1>Rapprochement CLEVIA → DPGF</h1>
+    <p>
+      Met à jour l'onglet DPGF d'un classeur Excel pour qu'il contienne
+      l'intégralité des désignations de l'onglet CLEVIA (quantités, prix
+      unitaires, lignes manquantes), avec génération d'un rapport d'écarts.
+    </p>
+    <span class="badge-local">🔒 100% local — le fichier n'est jamais envoyé sur un serveur</span>
+  </header>
+
+  <section class="card">
+    <h2>1. Choisir le classeur Excel</h2>
+    <div class="dropzone" id="dropzone">
+      <input type="file" id="fileInput" accept=".xlsx,.xlsm" />
+      <div class="dz-title">Cliquer pour choisir un fichier, ou le déposer ici</div>
+      <div class="dz-sub">Fichier .xlsx contenant les onglets CLEVIA et DPGF</div>
+    </div>
+    <div id="fileChip" class="file-chip hidden">
+      <span id="fileChipName"></span>
+      <span id="fileChipSheets" style="color: var(--text-muted)"></span>
+    </div>
+
+    <details class="advanced">
+      <summary>Options avancées (noms d'onglets, colonnes, lignes d'en-tête)</summary>
+      <div class="grid">
+        <div class="field">
+          <label for="sourceSheet">Onglet source</label>
+          <input type="text" id="sourceSheet" value="CLEVIA" />
+        </div>
+        <div class="field">
+          <label for="targetSheet">Onglet cible</label>
+          <input type="text" id="targetSheet" value="DPGF" />
+        </div>
+        <div class="field">
+          <label for="reportSheet">Onglet rapport</label>
+          <input type="text" id="reportSheet" value="Rapport_Ecarts" />
+        </div>
+        <div class="field">
+          <label for="sourceHeaderRow">Ligne d'en-tête (CLEVIA)</label>
+          <input type="number" id="sourceHeaderRow" value="1" min="0" />
+        </div>
+        <div class="field">
+          <label for="targetHeaderRow">Ligne d'en-tête (DPGF)</label>
+          <input type="number" id="targetHeaderRow" value="1" min="0" />
+        </div>
+        <div class="field">
+          <label for="sourceColDesignation">CLEVIA — colonne désignation</label>
+          <input type="text" id="sourceColDesignation" value="B" />
+        </div>
+        <div class="field">
+          <label for="sourceColQuantite">CLEVIA — colonne quantité</label>
+          <input type="text" id="sourceColQuantite" value="D" />
+        </div>
+        <div class="field">
+          <label for="sourceColPrix">CLEVIA — colonne prix unitaire</label>
+          <input type="text" id="sourceColPrix" value="E" />
+        </div>
+        <div class="field">
+          <label for="targetColDesignation">DPGF — colonne désignation</label>
+          <input type="text" id="targetColDesignation" value="E" />
+        </div>
+        <div class="field">
+          <label for="targetColQuantite">DPGF — colonne quantité</label>
+          <input type="text" id="targetColQuantite" value="P" />
+        </div>
+        <div class="field">
+          <label for="targetColPrix">DPGF — colonne prix unitaire</label>
+          <input type="text" id="targetColPrix" value="Q" />
+        </div>
+        <div class="field">
+          <label for="outputName">Nom du fichier de sortie</label>
+          <input type="text" id="outputName" value="DPGF_RAPPROCHEMENT_FINAL.xlsx" />
+        </div>
+        <div class="field">
+          <label for="contextColumns">Colonnes de contexte DPGF (unité, lot, chapitre...)</label>
+          <input type="text" id="contextColumns" value="F,G,H,I" />
+        </div>
+      </div>
+    </details>
+
+    <div class="actions">
+      <button class="primary" id="runButton" disabled>Lancer le rapprochement</button>
+      <button class="secondary hidden" id="downloadButton">⬇ Télécharger le résultat</button>
+    </div>
+
+    <div id="errorAlert" class="alert error hidden"></div>
+    <div id="successAlert" class="alert success hidden"></div>
+  </section>
+
+  <section class="card hidden" id="resultsCard">
+    <h2>2. Résultat</h2>
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-value" id="statAnalysed">0</div>
+        <div class="stat-label">Lignes CLEVIA analysées</div>
+      </div>
+      <div class="stat ok">
+        <div class="stat-value" id="statUpdated">0</div>
+        <div class="stat-label">Lignes DPGF mises à jour</div>
+      </div>
+      <div class="stat warn">
+        <div class="stat-value" id="statInserted">0</div>
+        <div class="stat-label">Lignes ajoutées</div>
+      </div>
+      <div class="stat danger">
+        <div class="stat-value" id="statDuplicates">0</div>
+        <div class="stat-label">Doublons détectés</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Journal de traitement</h2>
+    <pre id="log">En attente d'un fichier...</pre>
+  </section>
+
+  <footer class="app-footer">
+    Rapprochement CLEVIA → DPGF — traitement entièrement local dans le
+    navigateur (SheetJS / xlsx-js-style). Voir le
+    <code>README.md</code> pour la version en ligne de commande (Python) et
+    les limites connues du décalage automatique des formules.
+  </footer>
+</div>
