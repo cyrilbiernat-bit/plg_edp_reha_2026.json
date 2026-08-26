@@ -1,0 +1,12 @@
+{
+  "name": "Métré CVC / Plomberie",
+  "install": "npm run build",
+  "terminals": [
+    {
+      "name": "static-server",
+      "command": "cd dist && python3 -m http.server 8080",
+      "description": "Serves the built app at http://localhost:8080/metre_cvc_plb.html"
+    }
+  ],
+  "ports": [{ "name": "app", "port": 8080 }]
+}
