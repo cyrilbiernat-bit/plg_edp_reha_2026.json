@@ -1,0 +1,6 @@
+export type TemplateCategory =
+  | 'SOUTENANCE_AO'
+  | 'CONCEPTION_REALISATION'
+  | 'REHABILITATION'
+  | 'OFFRE_COMMERCIALE'
+  | 'NOTE_METHODOLOGIQUE';

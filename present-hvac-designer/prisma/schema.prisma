@@ -1,0 +1,265 @@
+// PRESENT HVAC DESIGNER — schéma de base de données
+// Modélise : organisations (bureaux d'études), utilisateurs, projets,
+// présentations/slides/éléments (canvas), bibliothèque métier CVC/Plomberie,
+// templates, charte graphique, assistants métier et exports.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Comptes & organisation
+// ---------------------------------------------------------------------------
+
+enum OrgPlan {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  plan      OrgPlan  @default(FREE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  brandKit     BrandKit?
+  users        User[]
+  projects     Project[]
+  libraryItems LibraryItem[] @relation("OrgCustomLibraryItems")
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  ENGINEER
+  VIEWER
+}
+
+model User {
+  id             String   @id @default(cuid())
+  email          String   @unique
+  name           String?
+  role           UserRole @default(ENGINEER)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime @default(now())
+
+  presentations Presentation[] @relation("PresentationOwner")
+}
+
+// Charte graphique (logo, couleurs, polices) appliquée aux présentations.
+model BrandKit {
+  id             String   @id @default(cuid())
+  organizationId String   @unique
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  logoUrl        String?
+  colorPrimary   String   @default("#0B5FFF")
+  colorSecondary String   @default("#0A2540")
+  colorAccent    String   @default("#00C2A8")
+  fontHeading    String   @default("Inter")
+  fontBody       String   @default("Inter")
+  updatedAt      DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Projets & présentations
+// ---------------------------------------------------------------------------
+
+enum ProjectType {
+  APPEL_OFFRES
+  SOUTENANCE
+  PRESENTATION_CLIENT
+  DOSSIER_CONCEPTION
+  REVUE_PROJET
+  OFFRE_COMMERCIALE
+  VARIANTE_TECHNIQUE
+  NOTE_METHODOLOGIQUE
+}
+
+model Project {
+  id             String      @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  type           ProjectType @default(PRESENTATION_CLIENT)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  presentations Presentation[]
+}
+
+model Presentation {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  ownerId     String
+  owner       User     @relation("PresentationOwner", fields: [ownerId], references: [id])
+  title       String
+  templateKey String? // référence à un template du catalogue (docs/DESIGN_SYSTEM.md)
+  theme       Json     // { mode: 'light'|'dark', colors, fonts } — surcharge du BrandKit
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  slides  Slide[]
+  exports Export[]
+
+  @@index([projectId])
+}
+
+model Slide {
+  id             String   @id @default(cuid())
+  presentationId String
+  presentation   Presentation @relation(fields: [presentationId], references: [id], onDelete: Cascade)
+  order          Int
+  layoutKey      String?  // ex: "title", "two-col", "synoptic-full"
+  background     Json     // { type: 'color'|'gradient'|'image', value }
+  notes          String?  // notes orateur
+
+  elements SlideElement[]
+
+  @@index([presentationId, order])
+}
+
+enum ElementType {
+  TEXT
+  IMAGE
+  ICON // élément de la bibliothèque métier CVC/Plomberie
+  SHAPE
+  TABLE
+  DIAGRAM // synoptique généré (hydraulique/aéraulique)
+  CHART
+}
+
+// Modèle "boîte" générique pour tout élément posé sur le canvas.
+// `props` porte les données spécifiques au type (texte riche, cellules de
+// tableau, points du synoptique, référence à un LibraryItem, etc.) — un
+// schema JSON strict est validé côté application (voir src/lib/types.ts),
+// Postgres reste souple pour permettre l'évolution rapide des types d'objets.
+model SlideElement {
+  id        String      @id @default(cuid())
+  slideId   String
+  slide     Slide       @relation(fields: [slideId], references: [id], onDelete: Cascade)
+  type      ElementType
+  x         Float
+  y         Float
+  width     Float
+  height    Float
+  rotation  Float       @default(0)
+  zIndex    Int         @default(0)
+  locked    Boolean     @default(false)
+  props     Json
+
+  libraryItemId String?
+  libraryItem   LibraryItem? @relation(fields: [libraryItemId], references: [id])
+
+  @@index([slideId])
+}
+
+// ---------------------------------------------------------------------------
+// Bibliothèque métier CVC / Plomberie
+// ---------------------------------------------------------------------------
+
+enum LibraryCategory {
+  CTA
+  VENTILATION
+  HYDRAULIQUE
+  PLOMBERIE
+  DESENFUMAGE
+  ENERGIE
+}
+
+model LibraryItem {
+  id             String          @id @default(cuid())
+  key            String          @unique // slug stable, ex: "cta-double-flux"
+  category       LibraryCategory
+  label          String
+  description    String?
+  svgUrl         String? // vue 2D schématique (SVG vectoriel, thémable)
+  pngUrl         String? // PNG transparent HD
+  isoUrl         String? // vue isométrique
+  view3dUrl      String? // export/preview 3D (glTF ou image tournante)
+  tags           String[]
+  isCustom       Boolean         @default(false)
+  organizationId String? // renseigné uniquement pour les items custom d'une org
+  organization   Organization?   @relation("OrgCustomLibraryItems", fields: [organizationId], references: [id])
+
+  slideElements SlideElement[]
+}
+
+// ---------------------------------------------------------------------------
+// Templates de présentation
+// ---------------------------------------------------------------------------
+
+enum TemplateCategory {
+  SOUTENANCE_AO
+  CONCEPTION_REALISATION
+  REHABILITATION
+  OFFRE_COMMERCIALE
+  NOTE_METHODOLOGIQUE
+}
+
+model Template {
+  id          String            @id @default(cuid())
+  key         String            @unique
+  name        String
+  category    TemplateCategory
+  description String?
+  thumbnail   String?
+  slidesSpec  Json // structure de slides par défaut (sections, layouts)
+  isPremium   Boolean           @default(false)
+}
+
+// ---------------------------------------------------------------------------
+// Assistants métier (CTA / ECS / PAC) — historique des calculs
+// ---------------------------------------------------------------------------
+
+enum AssistantKind {
+  CTA
+  ECS
+  PAC
+  SYNOPTIC
+}
+
+model AssistantRun {
+  id        String        @id @default(cuid())
+  kind      AssistantKind
+  input     Json
+  output    Json
+  createdAt DateTime      @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Exports
+// ---------------------------------------------------------------------------
+
+enum ExportFormat {
+  PPTX
+  PDF
+  PNG
+  LINKEDIN
+}
+
+enum ExportStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
+model Export {
+  id             String       @id @default(cuid())
+  presentationId String
+  presentation   Presentation @relation(fields: [presentationId], references: [id], onDelete: Cascade)
+  format         ExportFormat
+  status         ExportStatus @default(PENDING)
+  fileUrl        String?
+  error          String?
+  createdAt      DateTime     @default(now())
+}
