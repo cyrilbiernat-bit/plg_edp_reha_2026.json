@@ -12,6 +12,14 @@ ligne) est **`dist/metre_cvc_plb.html`**. C'est un fichier HTML unique et
 autonome — pratique à copier sur une clé USB ou à emmener sur un chantier
 sans connexion.
 
+## Autre outil de ce dépôt
+
+Ce dépôt héberge aussi **PRESENT HVAC DESIGNER**, un outil de présentations
+techniques CVC/Plomberie (appels d'offres, soutenances, dossiers de
+conception) — voir [`hvac_designer/README.md`](hvac_designer/README.md).
+Même principe : fichier HTML unique et autonome
+(`hvac_designer/dist/hvac_designer.html`), aucune installation requise.
+
 ## Organisation du dépôt
 
 Le fichier `dist/metre_cvc_plb.html` fait plus de 2 Mo car il embarque ses

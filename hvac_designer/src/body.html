@@ -1,0 +1,103 @@
+<div id="app">
+
+  <!-- ============================= DASHBOARD ============================= -->
+  <section id="view-dashboard" class="view dashboard">
+    <header>
+      <div>
+        <h1>PRESENT HVAC DESIGNER</h1>
+        <p>Présentations techniques CVC · Plomberie · Désenfumage — bureau d'études</p>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <button id="btn-new-blank" class="btn outline">Présentation vierge</button>
+        <button id="btn-theme-dashboard" class="btn icon outline" title="Thème clair / sombre">☀️</button>
+      </div>
+    </header>
+    <main>
+      <section>
+        <h2 class="section-title">Modèles de présentation</h2>
+        <p class="section-hint">Démarrez depuis une trame métier prête à l'emploi.</p>
+        <div id="template-grid" class="template-grid"></div>
+      </section>
+      <section style="margin-top:40px;">
+        <h2 class="section-title">Présentations récentes</h2>
+        <p id="recent-empty" class="empty-hint" style="margin-top:10px;">
+          Aucune présentation pour l'instant — elles sont enregistrées automatiquement dans ce
+          navigateur (localStorage). Ce fichier fonctionne entièrement hors-ligne, sans compte ni serveur.
+        </p>
+        <div id="recent-grid" class="recent-grid" style="margin-top:10px;"></div>
+      </section>
+    </main>
+  </section>
+
+  <!-- ============================== EDITOR ================================ -->
+  <section id="view-editor" class="view editor" hidden>
+    <div class="toolbar">
+      <button id="btn-back" class="logo" style="background:none;border:0;cursor:pointer;">PHD</button>
+      <input id="input-title" class="input title-input" value="Présentation sans titre" />
+
+      <div class="sep"></div>
+      <button id="btn-undo" class="btn ghost icon" title="Annuler">↶</button>
+      <button id="btn-redo" class="btn ghost icon" title="Rétablir">↷</button>
+
+      <div class="sep"></div>
+      <button id="btn-zoom-out" class="btn ghost sm">−</button>
+      <span id="zoom-label" class="zoom-label">75%</span>
+      <button id="btn-zoom-in" class="btn ghost sm">+</button>
+      <button id="btn-grid" class="btn sm active">Grille</button>
+
+      <div class="sep"></div>
+      <button id="btn-add-text" class="btn ghost sm">+ Texte</button>
+      <button id="btn-add-shape" class="btn ghost sm">+ Forme</button>
+      <button id="btn-add-table" class="btn ghost sm">+ Tableau</button>
+      <button id="btn-add-image" class="btn ghost sm">+ Image</button>
+      <input id="input-image-file" type="file" accept="image/*" hidden />
+
+      <div class="spacer"></div>
+
+      <button id="btn-export-png" class="btn outline sm">PNG</button>
+      <button id="btn-export-pdf" class="btn outline sm">PDF</button>
+      <button id="btn-export-pptx" class="btn sm">Exporter PPTX</button>
+      <div class="sep"></div>
+      <button id="btn-theme-editor" class="btn icon outline" title="Thème clair / sombre">☀️</button>
+    </div>
+
+    <div class="editor-body">
+      <!-- Bibliothèque métiers -->
+      <aside class="library">
+        <div class="lib-search">
+          <span class="section-title">Bibliothèque métiers</span>
+          <input id="lib-search-input" class="input" placeholder="Rechercher un équipement…" style="margin-top:8px;" />
+        </div>
+        <div id="lib-categories" class="lib-categories"></div>
+        <div id="lib-grid" class="lib-grid"></div>
+        <div class="lib-footer">Glissez un élément sur la slide pour l'ajouter.</div>
+      </aside>
+
+      <!-- Canvas -->
+      <div class="canvas-wrap">
+        <div class="canvas-scroll">
+          <div id="slide-canvas" class="slide-canvas">
+            <div id="slide-inner" class="slide-inner"></div>
+          </div>
+        </div>
+        <div class="slides-strip" id="slides-strip"></div>
+      </div>
+
+      <!-- Panneau droit -->
+      <aside class="right-panel">
+        <div class="rp-tabs tabs">
+          <button class="tab-btn active" data-rp-tab="properties">Propriétés</button>
+          <button class="tab-btn" data-rp-tab="assistants">Assistants</button>
+        </div>
+        <div class="rp-body">
+          <div id="panel-properties" class="tab-panel active"></div>
+          <div id="panel-assistants" class="tab-panel"></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+</div>
+
+<!-- Élément hors-écran utilisé pour la sérialisation SVG lors des exports PNG/PDF -->
+<div id="export-scratch" style="position:fixed; left:-99999px; top:0;"></div>

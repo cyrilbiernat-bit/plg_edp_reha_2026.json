@@ -1,0 +1,9 @@
+{
+  "name": "hvac-designer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PRESENT HVAC DESIGNER — présentations techniques CVC/Plomberie, outil HTML autonome (sans backend)",
+  "scripts": {
+    "build": "node scripts/build.js"
+  }
+}
